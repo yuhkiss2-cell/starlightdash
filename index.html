@@ -1,0 +1,4368 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+    <title>스타라이트 대시 (Starlight Dash)</title>
+    <meta
+      name="description"
+      content="황도 12궁 별자리 캐릭터와 함께 별빛 조각을 모으고 별자리 각성 피버를 발동하는 한 손 캐주얼 아케이드 웹 게임"
+    />
+    <meta property="og:title" content="스타라이트 대시 (Starlight Dash)" />
+    <meta
+      property="og:description"
+      content="황도 12궁 별자리 캐릭터와 함께 별빛 조각을 모으고 별자리 각성 피버를 발동하는 한 손 캐주얼 아케이드 웹 게임"
+    />
+    <meta property="og:type" content="website" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <style>
+      /* =====================================================================
+         스타라이트 대시 (Starlight Dash) — 전역 스타일 및 반응형 레이아웃
+         외부 라이브러리 없이 순수 CSS3로 네온 파스텔 밤하늘 테마를 구성합니다.
+         ===================================================================== */
+      :root {
+        --sky-deep: #060916;
+        --sky-mid: #0e1530;
+        --surface: rgba(12, 18, 42, 0.88);
+        --surface-strong: rgba(15, 22, 50, 0.94);
+        --surface-card: rgba(20, 29, 64, 0.78);
+        --surface-hover: rgba(30, 42, 88, 0.9);
+        --border-subtle: rgba(188, 206, 255, 0.16);
+        --border-strong: rgba(214, 228, 255, 0.34);
+        --text-primary: #f4f7ff;
+        --text-secondary: #b9c5e8;
+        --text-muted: #8493be;
+        --accent: #ffc285;
+        --accent-soft: rgba(255, 194, 133, 0.16);
+        --accent-ink: #12172c;
+        --danger: #ff7b93;
+        --radius-lg: 20px;
+        --radius-md: 14px;
+        --radius-sm: 10px;
+        --font-sans: "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", system-ui, -apple-system, sans-serif;
+        --font-mono: ui-monospace, "SFMono-Regular", Menlo, Monaco, Consolas, monospace;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      html,
+      body {
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: var(--sky-deep);
+        color: var(--text-primary);
+        font-family: var(--font-sans);
+        line-height: 1.45;
+        word-break: keep-all;
+        overflow-wrap: break-word;
+        -webkit-font-smoothing: antialiased;
+        user-select: none;
+        touch-action: manipulation;
+      }
+
+      /* 전체 화면 게임 캔버스 */
+      #game-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        z-index: 1;
+        touch-action: none;
+        cursor: crosshair;
+      }
+
+      body[data-state="intro"] #game-canvas,
+      body[data-state="title"] #game-canvas,
+      body[data-state="paused"] #game-canvas,
+      body[data-state="gameover"] #game-canvas {
+        cursor: default;
+      }
+
+      /* 접근성 포커스 링 */
+      button:focus-visible,
+      select:focus-visible,
+      input:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .tabular {
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* =====================================================================
+         전역 우측 상단 유틸리티 버튼 (음소거 / 일시정지)
+         ===================================================================== */
+      .utility-bar {
+        position: fixed;
+        top: max(16px, env(safe-area-inset-top));
+        right: max(16px, env(safe-area-inset-right));
+        z-index: 40;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        pointer-events: auto;
+      }
+
+      .icon-btn {
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        border: 1px solid var(--border-subtle);
+        background: var(--surface);
+        color: var(--text-primary);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+        transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, background-color 150ms ease;
+        box-shadow: 0 6px 20px rgba(3, 6, 18, 0.45);
+      }
+
+      .icon-btn:hover {
+        background: var(--surface-hover);
+        border-color: var(--border-strong);
+        transform: translateY(-1px);
+      }
+
+      .icon-btn:active {
+        transform: scale(0.95);
+      }
+
+      .icon-btn[aria-pressed="true"] {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+
+      .icon-btn.hidden {
+        display: none;
+      }
+
+      /* =====================================================================
+         인게임 HUD (플레이 중 최소한의 코너 클러스터 유지 — 중앙 시야 확보)
+         ===================================================================== */
+      #hud-layer {
+        position: fixed;
+        inset: 0;
+        z-index: 20;
+        pointer-events: none;
+        padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+        display: none;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      body[data-state="playing"] #hud-layer,
+      body[data-state="paused"] #hud-layer {
+        display: flex;
+      }
+
+      .hud-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 16px;
+        padding-right: 108px; /* 우측 상단 유틸리티 버튼 공간 확보 */
+      }
+
+      .hud-score-cluster {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+
+      .hud-score-row {
+        display: flex;
+        align-items: baseline;
+        gap: 12px;
+      }
+
+      .hud-score-value {
+        font-size: clamp(1.85rem, 3.2vw, 2.55rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1;
+        color: #ffffff;
+        text-shadow: 0 2px 12px rgba(5, 8, 22, 0.85);
+      }
+
+      .hud-score-meta {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 0.8rem;
+        color: var(--text-secondary);
+        font-weight: 500;
+        text-shadow: 0 1px 6px rgba(4, 7, 20, 0.9);
+      }
+
+      .hud-constellation-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .constellation-sockets {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .constellation-socket {
+        width: 14px;
+        height: 14px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .constellation-socket.filled {
+        transform: scale(1.14);
+      }
+
+      .hud-shard-progress {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+        text-shadow: 0 1px 6px rgba(4, 7, 20, 0.9);
+      }
+
+      /* 패시브 상태 / 보호막 표시 (색상 단독 금지: 아이콘 + 명확한 텍스트) */
+      .hud-status-row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-height: 20px;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--text-primary);
+        text-shadow: 0 1px 6px rgba(4, 7, 20, 0.9);
+      }
+
+      .hud-status-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+      }
+
+      /* 피버 모드 상단 중앙 게이지 (피버 발동 시에만 표시) */
+      .fever-banner {
+        position: fixed;
+        top: max(18px, env(safe-area-inset-top));
+        left: 50%;
+        transform: translateX(-50%) translateY(-10px);
+        opacity: 0;
+        pointer-events: none;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 6px;
+        min-width: 220px;
+        transition: opacity 180ms ease, transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .fever-banner.active {
+        opacity: 1;
+        transform: translateX(-50%) translateY(0);
+      }
+
+      .fever-banner-label {
+        font-size: 0.88rem;
+        font-weight: 800;
+        letter-spacing: 0.02em;
+        color: #fff4cc;
+        text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+        white-space: nowrap;
+      }
+
+      .fever-bar-track {
+        width: 220px;
+        height: 7px;
+        border-radius: 999px;
+        background: rgba(12, 18, 42, 0.75);
+        border: 1px solid rgba(255, 232, 165, 0.4);
+        overflow: hidden;
+      }
+
+      .fever-bar-fill {
+        width: 100%;
+        height: 100%;
+        transform-origin: left center;
+        transform: scaleX(1);
+        background: #ffe08a;
+        will-change: transform;
+      }
+
+      /* =====================================================================
+         별자리 스토리텔링 프롤로그 화면 (게임 시작 도입부)
+         ===================================================================== */
+      #intro-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 32;
+        display: none;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: center;
+        padding: max(24px, env(safe-area-inset-top)) clamp(16px, 4vw, 40px) max(32px, env(safe-area-inset-bottom));
+        pointer-events: none;
+      }
+
+      body[data-state="intro"] #intro-screen {
+        display: flex;
+      }
+
+      .intro-top-brand {
+        position: fixed;
+        top: max(22px, env(safe-area-inset-top));
+        left: clamp(20px, 4vw, 44px);
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        pointer-events: auto;
+      }
+
+      .intro-brand-title {
+        font-size: 1rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #ffffff;
+      }
+
+      .intro-brand-sub {
+        font-size: 0.72rem;
+        font-weight: 600;
+        letter-spacing: 0.16em;
+        color: var(--text-muted);
+      }
+
+      .intro-story-card {
+        width: 100%;
+        max-width: 650px;
+        background: var(--surface-strong);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: clamp(22px, 3vw, 30px) clamp(20px, 3.2vw, 32px);
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        box-shadow: 0 24px 60px rgba(2, 4, 16, 0.72);
+        pointer-events: auto;
+        transition: opacity 220ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .intro-story-card.transitioning {
+        opacity: 0.72;
+        transform: translateY(4px);
+      }
+
+      .intro-meta-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .intro-chapter-label {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--accent);
+        letter-spacing: 0.02em;
+      }
+
+      .intro-skip-btn {
+        background: transparent;
+        border: none;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.84rem;
+        font-weight: 600;
+        padding: 6px 8px;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: color 150ms ease, background-color 150ms ease;
+      }
+
+      .intro-skip-btn:hover {
+        color: var(--text-primary);
+        background: rgba(188, 206, 255, 0.1);
+      }
+
+      .intro-headline {
+        font-size: clamp(1.38rem, 2.6vw, 1.85rem);
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        line-height: 1.3;
+        color: #ffffff;
+        text-wrap: balance;
+      }
+
+      .intro-body {
+        font-size: clamp(0.96rem, 1.4vw, 1.04rem);
+        line-height: 1.7;
+        color: var(--text-secondary);
+        min-height: 3.4em;
+      }
+
+      .intro-controls-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .intro-step-dots {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .intro-step-dot {
+        width: 32px;
+        height: 32px;
+        border: none;
+        background: transparent;
+        padding: 0;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .intro-step-dot::after {
+        content: "";
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background: rgba(185, 197, 232, 0.34);
+        transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), background-color 180ms ease;
+      }
+
+      .intro-step-dot[aria-current="step"]::after {
+        background: var(--accent);
+        transform: scale(1.35);
+      }
+
+      .intro-next-btn {
+        min-width: 158px;
+        width: auto;
+        min-height: 46px;
+        padding: 11px 24px;
+        font-size: 0.96rem;
+      }
+
+      .hero-story-quote {
+        font-size: 0.85rem;
+        line-height: 1.55;
+        color: var(--text-secondary);
+        font-style: normal;
+      }
+
+      .footer-story-link {
+        background: transparent;
+        border: none;
+        color: var(--text-secondary);
+        font-family: inherit;
+        font-size: 0.8rem;
+        font-weight: 600;
+        text-decoration: underline;
+        text-underline-offset: 3px;
+        cursor: pointer;
+        padding: 4px 6px;
+        margin-left: 6px;
+      }
+
+      .footer-story-link:hover {
+        color: var(--accent);
+      }
+
+      /* =====================================================================
+         타이틀 & 황도 12궁 선택 화면
+         ===================================================================== */
+      #title-screen {
+        position: fixed;
+        inset: 0;
+        z-index: 30;
+        display: none;
+        flex-direction: column;
+        justify-content: space-between;
+        padding: max(22px, env(safe-area-inset-top)) clamp(16px, 3.5vw, 48px) max(16px, env(safe-area-inset-bottom));
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      body[data-state="title"] #title-screen {
+        display: flex;
+      }
+
+      .title-shell {
+        width: 100%;
+        max-width: 1180px;
+        margin: auto;
+        display: grid;
+        grid-template-columns: minmax(320px, 430px) minmax(0, 1fr);
+        gap: clamp(20px, 3vw, 40px);
+        align-items: center;
+        padding: 12px 0;
+      }
+
+      /* 좌측: 타이틀 엠블럼 + 선택된 별자리 캐릭터 프리뷰 + 시작 버튼 */
+      .hero-column {
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+      }
+
+      .title-lockup {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .title-emblem-svg {
+        width: 100%;
+        max-width: 360px;
+        height: auto;
+        display: block;
+      }
+
+      .title-subtitle {
+        font-size: 0.96rem;
+        color: var(--text-secondary);
+        font-weight: 500;
+        max-width: 36ch;
+        text-wrap: balance;
+      }
+
+      /* 선택된 별자리 캐릭터 쇼케이스 카드 */
+      .selected-hero-card {
+        background: var(--surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        padding: 20px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+        box-shadow: 0 18px 44px rgba(2, 5, 16, 0.58);
+      }
+
+      .hero-preview-row {
+        display: flex;
+        align-items: center;
+        gap: 18px;
+      }
+
+      .hero-avatar-stage {
+        width: 88px;
+        height: 88px;
+        flex-shrink: 0;
+        border-radius: 18px;
+        background: rgba(8, 12, 30, 0.85);
+        border: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .hero-identity {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+
+      .hero-name-line {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .hero-name {
+        font-size: 1.45rem;
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        color: #ffffff;
+      }
+
+      .hero-dates {
+        font-size: 0.82rem;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+
+      .hero-skill-box {
+        padding-top: 12px;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .hero-skill-title {
+        font-size: 0.82rem;
+        font-weight: 700;
+        color: var(--accent);
+        letter-spacing: 0.01em;
+      }
+
+      .hero-skill-desc {
+        font-size: 0.9rem;
+        color: var(--text-primary);
+        line-height: 1.45;
+      }
+
+      .hero-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .btn-primary {
+        width: 100%;
+        min-height: 54px;
+        padding: 14px 28px;
+        border: none;
+        border-radius: var(--radius-md);
+        background: var(--accent);
+        color: var(--accent-ink);
+        font-family: inherit;
+        font-size: 1.06rem;
+        font-weight: 800;
+        letter-spacing: -0.01em;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        white-space: nowrap;
+        box-shadow: 0 10px 28px rgba(4, 7, 22, 0.55);
+        transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), filter 150ms ease;
+      }
+
+      .btn-primary:hover {
+        transform: translateY(-2px);
+        filter: brightness(1.06);
+      }
+
+      .btn-primary:active {
+        transform: scale(0.98);
+      }
+
+      .btn-secondary {
+        min-height: 46px;
+        padding: 11px 20px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background: rgba(20, 29, 64, 0.82);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 0.92rem;
+        font-weight: 700;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        white-space: nowrap;
+        transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), background-color 150ms ease, border-color 150ms ease;
+      }
+
+      .btn-secondary:hover {
+        background: var(--surface-hover);
+        border-color: var(--accent);
+      }
+
+      .btn-secondary:active {
+        transform: scale(0.98);
+      }
+
+      .title-record-line {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.86rem;
+        color: var(--text-secondary);
+        padding: 0 2px;
+      }
+
+      .title-record-score {
+        font-weight: 700;
+        color: var(--text-primary);
+      }
+
+      /* 우측: 생년월일 간편 검색 + 12궁 별자리 선택 그리드 */
+      .selector-panel {
+        background: var(--surface);
+        border: 1px solid var(--border-subtle);
+        border-radius: var(--radius-lg);
+        padding: 22px;
+        display: flex;
+        flex-direction: column;
+        gap: 18px;
+        box-shadow: 0 18px 44px rgba(2, 5, 16, 0.58);
+      }
+
+      .selector-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+      }
+
+      .selector-title {
+        font-size: 1.08rem;
+        font-weight: 700;
+        color: #ffffff;
+        letter-spacing: -0.01em;
+      }
+
+      .selector-hint {
+        font-size: 0.82rem;
+        color: var(--text-muted);
+      }
+
+      /* 생년월일 간편 검색 폼 */
+      .birthday-form {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        padding-bottom: 16px;
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .birthday-label {
+        font-size: 0.84rem;
+        font-weight: 600;
+        color: var(--text-secondary);
+        margin-right: 4px;
+        white-space: nowrap;
+      }
+
+      .birthday-select {
+        min-height: 40px;
+        padding: 8px 12px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-subtle);
+        background: rgba(9, 14, 34, 0.92);
+        color: var(--text-primary);
+        font-family: inherit;
+        font-size: 0.88rem;
+        font-weight: 600;
+        cursor: pointer;
+      }
+
+      .birthday-select:hover {
+        border-color: var(--border-strong);
+      }
+
+      .birthday-btn {
+        min-height: 40px;
+        padding: 8px 16px;
+        border-radius: var(--radius-sm);
+        border: 1px solid var(--border-strong);
+        background: rgba(34, 47, 98, 0.9);
+        color: #ffffff;
+        font-family: inherit;
+        font-size: 0.86rem;
+        font-weight: 700;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: background-color 150ms ease, border-color 150ms ease, transform 150ms ease;
+      }
+
+      .birthday-btn:hover {
+        background: rgba(48, 65, 130, 0.95);
+        border-color: var(--accent);
+      }
+
+      .birthday-btn:active {
+        transform: scale(0.97);
+      }
+
+      .birthday-feedback {
+        font-size: 0.82rem;
+        font-weight: 600;
+        color: var(--accent);
+        min-height: 1.2em;
+      }
+
+      .birthday-feedback.error {
+        color: var(--danger);
+      }
+
+      /* 12궁 그리드 (PC 4열 × 3행 / 모바일 3열 × 4행) */
+      .zodiac-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .zodiac-card {
+        position: relative;
+        min-height: 106px;
+        padding: 12px 8px 10px;
+        border-radius: var(--radius-md);
+        border: 1px solid var(--border-subtle);
+        background: var(--surface-card);
+        color: var(--text-primary);
+        font-family: inherit;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        cursor: pointer;
+        text-align: center;
+        transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+      }
+
+      .zodiac-card:hover {
+        background: var(--surface-hover);
+        border-color: var(--border-strong);
+        transform: translateY(-2px);
+      }
+
+      .zodiac-card:active {
+        transform: scale(0.97);
+      }
+
+      .zodiac-card[aria-pressed="true"] {
+        background: rgba(29, 41, 88, 0.96);
+        border-color: var(--card-color, var(--accent));
+        box-shadow: 0 0 0 1px var(--card-color, var(--accent)), 0 8px 22px rgba(4, 7, 22, 0.55);
+      }
+
+      .zodiac-card-icon {
+        width: 44px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .zodiac-card-name {
+        font-size: 0.9rem;
+        font-weight: 700;
+        color: #ffffff;
+        white-space: nowrap;
+      }
+
+      .zodiac-card-date {
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        white-space: nowrap;
+      }
+
+      /* 하단 컨트롤 안내 (단일 플랫 라인) */
+      .title-footer-hint {
+        text-align: center;
+        font-size: 0.8rem;
+        color: var(--text-muted);
+        padding-top: 10px;
+        letter-spacing: 0.01em;
+      }
+
+      /* =====================================================================
+         상태 모달 (일시정지 / 게임 오버) — 단일 집중 모달 카드
+         ===================================================================== */
+      .modal-backdrop {
+        position: fixed;
+        inset: 0;
+        z-index: 35;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 20px;
+        background: rgba(5, 8, 22, 0.64);
+      }
+
+      body[data-state="paused"] #pause-modal,
+      body[data-state="gameover"] #gameover-modal {
+        display: flex;
+      }
+
+      .modal-card {
+        width: 100%;
+        max-width: 420px;
+        background: var(--surface-strong);
+        border: 1px solid var(--border-strong);
+        border-radius: var(--radius-lg);
+        padding: 28px 24px 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 20px;
+        box-shadow: 0 24px 60px rgba(2, 4, 15, 0.75);
+        text-align: center;
+      }
+
+      .modal-header {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .modal-avatar {
+        width: 64px;
+        height: 64px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .modal-title {
+        font-size: 1.55rem;
+        font-weight: 800;
+        color: #ffffff;
+        letter-spacing: -0.02em;
+      }
+
+      .modal-subtitle {
+        font-size: 0.88rem;
+        color: var(--text-secondary);
+      }
+
+      .new-record-notice {
+        font-size: 0.88rem;
+        font-weight: 800;
+        color: #ffe08a;
+        letter-spacing: 0.01em;
+      }
+
+      .new-record-notice.hidden {
+        display: none;
+      }
+
+      .stats-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+        padding: 14px 0;
+        border-top: 1px solid var(--border-subtle);
+        border-bottom: 1px solid var(--border-subtle);
+      }
+
+      .stat-cell {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+
+      .stat-label {
+        font-size: 0.74rem;
+        color: var(--text-muted);
+        font-weight: 600;
+      }
+
+      .stat-value {
+        font-size: 1.18rem;
+        font-weight: 800;
+        color: #ffffff;
+      }
+
+      .modal-best-line {
+        font-size: 0.86rem;
+        color: var(--text-secondary);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+      }
+
+      .modal-actions {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .modal-actions-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+      }
+
+      /* =====================================================================
+         반응형 브레이크포인트 (태블릿 & 스마트폰 390px 대응)
+         ===================================================================== */
+      @media (max-width: 960px) {
+        .title-shell {
+          grid-template-columns: 1fr;
+          max-width: 600px;
+          gap: 16px;
+          margin: 0 auto;
+          padding-top: 28px;
+        }
+
+        .title-emblem-svg {
+          max-width: 280px;
+        }
+      }
+
+      @media (max-width: 540px) {
+        #title-screen {
+          padding: max(14px, env(safe-area-inset-top)) 14px max(14px, env(safe-area-inset-bottom));
+        }
+
+        .title-shell {
+          gap: 14px;
+          padding-top: 8px;
+        }
+
+        .hero-column {
+          gap: 12px;
+        }
+
+        .title-emblem-svg {
+          max-width: 230px;
+        }
+
+        .title-subtitle {
+          font-size: 0.86rem;
+        }
+
+        .selected-hero-card {
+          padding: 16px;
+          gap: 12px;
+        }
+
+        .hero-avatar-stage {
+          width: 72px;
+          height: 72px;
+        }
+
+        .hero-name {
+          font-size: 1.25rem;
+        }
+
+        .selector-panel {
+          padding: 16px;
+          gap: 14px;
+        }
+
+        .zodiac-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 8px;
+        }
+
+        .zodiac-card {
+          min-height: 92px;
+          padding: 10px 4px 8px;
+          gap: 4px;
+        }
+
+        .zodiac-card-icon {
+          width: 38px;
+          height: 38px;
+        }
+
+        .zodiac-card-name {
+          font-size: 0.82rem;
+        }
+
+        .zodiac-card-date {
+          font-size: 0.68rem;
+        }
+
+        .birthday-form {
+          gap: 6px;
+        }
+
+        .birthday-label {
+          width: 100%;
+          margin-right: 0;
+        }
+
+        .hud-score-value {
+          font-size: 1.7rem;
+        }
+
+        .fever-banner {
+          top: max(76px, env(safe-area-inset-top));
+        }
+
+        .fever-bar-track {
+          width: 180px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          transition-duration: 0.01ms !important;
+          animation-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+
+  <body data-state="title">
+    <!-- 전체 화면 실시간 밤하늘 및 아케이드 게임 캔버스 -->
+    <canvas id="game-canvas" data-testid="game-canvas" aria-label="스타라이트 대시 게임 화면"></canvas>
+
+    <!-- 우측 상단 공통 유틸리티 컨트롤 (음소거 / 일시정지) -->
+    <div class="utility-bar">
+      <button
+        type="button"
+        id="btn-mute"
+        class="icon-btn"
+        aria-label="효과음 음소거 전환"
+        aria-pressed="false"
+        title="효과음 음소거 (M)"
+        tabindex="-1"
+      >
+        <svg id="icon-sound-on" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+          <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+        </svg>
+        <svg id="icon-sound-off" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="display: none;">
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+          <line x1="22" y1="9" x2="16" y2="15"></line>
+          <line x1="16" y1="9" x2="22" y2="15"></line>
+        </svg>
+      </button>
+
+      <button
+        type="button"
+        id="btn-pause"
+        class="icon-btn hidden"
+        aria-label="게임 일시정지"
+        title="일시정지 (P)"
+        tabindex="-1"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="6" y="4" width="4" height="16" rx="1"></rect>
+          <rect x="14" y="4" width="4" height="16" rx="1"></rect>
+        </svg>
+      </button>
+    </div>
+
+    <!-- 인게임 HUD 레이어 (중앙 플레이 영역을 가리지 않는 경량 코너 구성) -->
+    <div id="hud-layer">
+      <div class="hud-top">
+        <div class="hud-score-cluster">
+          <div class="hud-score-row">
+            <span id="hud-score" class="hud-score-value tabular" data-testid="hud-score">0</span>
+            <div class="hud-score-meta tabular">
+              <span>최고 <strong id="hud-best">0</strong></span>
+              <span aria-hidden="true">·</span>
+              <span id="hud-time">00:00</span>
+            </div>
+          </div>
+
+          <div class="hud-constellation-row">
+            <div id="hud-sockets" class="constellation-sockets" aria-label="별자리 연결 진행도"></div>
+            <span id="hud-shard-text" class="hud-shard-progress tabular">별빛 0/10</span>
+          </div>
+
+          <div id="hud-status-row" class="hud-status-row"></div>
+        </div>
+      </div>
+
+      <!-- 피버 각성 타이머 배너 -->
+      <div id="fever-banner" class="fever-banner" aria-hidden="true">
+        <div id="fever-label" class="fever-banner-label tabular">별자리 각성 · 무적 &amp; 점수 2배</div>
+        <div class="fever-bar-track">
+          <div id="fever-bar-fill" class="fever-bar-fill"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 별자리 스토리텔링 프롤로그 화면 -->
+    <section id="intro-screen" aria-label="스타라이트 대시 별자리 프롤로그">
+      <div class="intro-top-brand" aria-hidden="true">
+        <svg width="28" height="28" viewBox="0 0 64 64" fill="none">
+          <path d="M32 10 A20 20 0 1 0 50 42 A15 15 0 1 1 32 10 Z" fill="#FFE29A" />
+          <path d="M46 12 L48 18 L54 20 L48 22 L46 28 L44 22 L38 20 L44 18 Z" fill="#FFFFFF" />
+        </svg>
+        <div>
+          <div class="intro-brand-title">스타라이트 대시</div>
+          <div class="intro-brand-sub">STARLIGHT DASH</div>
+        </div>
+      </div>
+
+      <article id="intro-story-card" class="intro-story-card">
+        <div class="intro-meta-row">
+          <span id="intro-chapter-label" class="intro-chapter-label tabular">제1장 / 3 · 별자리 프롤로그</span>
+          <button type="button" id="btn-intro-skip" class="intro-skip-btn">건너뛰기</button>
+        </div>
+
+        <h1 id="intro-headline" class="intro-headline">빛을 잃은 황도 12궁의 밤하늘</h1>
+        <p id="intro-body" class="intro-body">
+          오래전, 은하수를 수놓던 황도 12궁의 별자리들이 거대한 운석 폭풍에 휩쓸려 수많은 별빛 조각으로 흩어지고 말았습니다.
+        </p>
+
+        <div class="intro-controls-row">
+          <div id="intro-step-dots" class="intro-step-dots" role="tablist" aria-label="스토리 단계">
+            <button type="button" class="intro-step-dot" data-step="0" aria-label="제1장 보기" aria-current="step"></button>
+            <button type="button" class="intro-step-dot" data-step="1" aria-label="제2장 보기"></button>
+            <button type="button" class="intro-step-dot" data-step="2" aria-label="제3장 보기"></button>
+          </div>
+          <button type="button" id="btn-intro-next" class="btn-primary intro-next-btn">다음 이야기</button>
+        </div>
+      </article>
+    </section>
+
+    <!-- 타이틀 및 황도 12궁 별자리 선택 화면 -->
+    <main id="title-screen" aria-label="스타라이트 대시 시작 및 별자리 선택">
+      <div class="title-shell">
+        <!-- 좌측: 커스텀 SVG 타이틀 로고 + 선택 별자리 캐릭터 카드 + 시작 CTA -->
+        <section class="hero-column" aria-label="선택한 별자리 정보">
+          <div class="title-lockup">
+            <svg class="title-emblem-svg" viewBox="0 0 380 86" role="img" aria-label="스타라이트 대시 Starlight Dash">
+              <defs>
+                <filter id="star-soft-glow" x="-20%" y="-20%" width="140%" height="140%">
+                  <feGaussianBlur stdDeviation="2.5" result="blur" />
+                  <feMerge>
+                    <feMergeNode in="blur" />
+                    <feMergeNode in="SourceGraphic" />
+                  </feMerge>
+                </filter>
+              </defs>
+              <!-- 초승달과 4각 별 심볼 엠블럼 -->
+              <g transform="translate(8, 10)" filter="url(#star-soft-glow)">
+                <path
+                  d="M28 8 A22 22 0 1 0 48 44 A17 17 0 1 1 28 8 Z"
+                  fill="#FFE29A"
+                  stroke="#0C132D"
+                  stroke-width="1.5"
+                />
+                <path
+                  d="M44 10 L46.6 17.4 L54 20 L46.6 22.6 L44 30 L41.4 22.6 L34 20 L41.4 17.4 Z"
+                  fill="#FFFFFF"
+                />
+                <circle cx="14" cy="14" r="2.2" fill="#9EE8FF" />
+                <circle cx="52" cy="40" r="1.8" fill="#FFB3D9" />
+              </g>
+              <!-- 게임 타이틀 타이포그래피 -->
+              <text
+                x="76"
+                y="45"
+                fill="#FFFFFF"
+                font-size="33"
+                font-weight="800"
+                letter-spacing="-0.8"
+                style="font-family: var(--font-sans);"
+              >스타라이트 대시</text>
+              <text
+                x="78"
+                y="70"
+                fill="#B9C5E8"
+                font-size="13.5"
+                font-weight="600"
+                letter-spacing="3.2"
+                style="font-family: var(--font-sans);"
+              >STARLIGHT DASH</text>
+            </svg>
+            <p class="title-subtitle">
+              나만의 별자리 수호령과 함께 별빛 조각을 모아 밤하늘의 별자리를 완성하세요.
+            </p>
+          </div>
+
+          <div class="selected-hero-card">
+            <div class="hero-preview-row">
+              <div id="hero-avatar-stage" class="hero-avatar-stage" aria-hidden="true"></div>
+              <div class="hero-identity">
+                <div class="hero-name-line">
+                  <h2 id="hero-zodiac-name" class="hero-name">사자자리</h2>
+                  <span id="hero-zodiac-dates" class="hero-dates">7월 23일 ~ 8월 22일</span>
+                </div>
+                <span id="hero-zodiac-element" class="hero-dates">불의 별자리 · 고유 패시브 보유</span>
+              </div>
+            </div>
+
+            <p id="hero-story-quote" class="hero-story-quote">
+              네메아의 밤을 밝히던 황금 갈기의 수호자, 쓰러지지 않는 태양의 방패로 별빛을 지킵니다.
+            </p>
+
+            <div class="hero-skill-box">
+              <div id="hero-skill-title" class="hero-skill-title">패시브 · 태양의 방패</div>
+              <p id="hero-skill-desc" class="hero-skill-desc">
+                운석 충돌을 1회 막고 파괴하는 태양 보호막을 보유합니다. (25초마다 자동 충전)
+              </p>
+            </div>
+
+            <div class="hero-actions">
+              <button type="button" id="btn-start" class="btn-primary" data-start="true">
+                <span>게임 시작</span>
+              </button>
+              <div class="title-record-line tabular">
+                <span>내 최고 기록</span>
+                <span id="title-best-score" class="title-record-score">0점</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 우측: 생년월일 간편 검색 + 황도 12궁 그리드 -->
+        <section class="selector-panel" aria-label="황도 12궁 별자리 선택">
+          <div class="selector-header">
+            <div>
+              <h2 class="selector-title">황도 12궁 별자리 선택</h2>
+              <p class="selector-hint">생일을 입력하거나 원하는 별자리를 직접 선택하세요.</p>
+            </div>
+          </div>
+
+          <form id="birthday-form" class="birthday-form" novalidate>
+            <label class="birthday-label" for="birth-month">내 생일로 찾기</label>
+            <select id="birth-month" class="birthday-select" aria-label="출생 월 선택"></select>
+            <select id="birth-day" class="birthday-select" aria-label="출생 일 선택"></select>
+            <button type="submit" id="btn-find-zodiac" class="birthday-btn">내 별자리 추천</button>
+            <span id="birthday-feedback" class="birthday-feedback" role="status" aria-live="polite"></span>
+          </form>
+
+          <div id="zodiac-grid" class="zodiac-grid" role="group" aria-label="황도 12궁 목록"></div>
+        </section>
+      </div>
+
+      <div class="title-footer-hint">
+        마우스 이동 · 화면 터치 드래그 · 방향키(WASD) 이동 &nbsp;·&nbsp; P 일시정지 &nbsp;·&nbsp; M 음소거
+        <span aria-hidden="true">&nbsp;·&nbsp;</span>
+        <button type="button" id="btn-replay-story" class="footer-story-link">이야기 다시 보기</button>
+      </div>
+    </main>
+
+    <!-- 일시정지 모달 -->
+    <div id="pause-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="pause-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="pause-title" class="modal-title">잠시 쉬어가는 밤하늘</h2>
+          <p class="modal-subtitle">별빛 여정이 일시정지되었습니다.</p>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-resume" class="btn-primary">계속하기</button>
+          <div class="modal-actions-row">
+            <button type="button" id="btn-pause-restart" class="btn-secondary">다시 시작</button>
+            <button type="button" id="btn-pause-title" class="btn-secondary">별자리 변경</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 게임 오버 모달 -->
+    <div id="gameover-modal" class="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="gameover-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div id="gameover-avatar" class="modal-avatar" aria-hidden="true"></div>
+          <h2 id="gameover-title" class="modal-title">별빛 여정 종료</h2>
+          <div id="new-record-notice" class="new-record-notice hidden">신기록 달성!</div>
+          <p id="gameover-zodiac-summary" class="modal-subtitle">사자자리와 함께한 밤하늘 비행</p>
+        </div>
+
+        <div class="stats-grid tabular">
+          <div class="stat-cell">
+            <span class="stat-label">최종 점수</span>
+            <span id="go-score" class="stat-value">0</span>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">수집 별빛</span>
+            <span id="go-shards" class="stat-value">0개</span>
+          </div>
+          <div class="stat-cell">
+            <span class="stat-label">생존 시간</span>
+            <span id="go-time" class="stat-value">00:00</span>
+          </div>
+        </div>
+
+        <div class="modal-best-line tabular">
+          <span>최고 기록 <strong id="go-best">0점</strong></span>
+          <span aria-hidden="true">·</span>
+          <span>별자리 각성 <strong id="go-fevers">0회</strong></span>
+        </div>
+
+        <div class="modal-actions">
+          <button type="button" id="btn-restart" class="btn-primary" data-start="true">즉시 재시작</button>
+          <button type="button" id="btn-change-zodiac" class="btn-secondary">별자리 변경</button>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      /* =====================================================================
+         스타라이트 대시 (Starlight Dash) — 순수 Vanilla JavaScript 게임 엔진
+         1. 황도 12궁 데이터 및 순수 규칙 엔진 (StarlightCore)
+         2. Web Audio API 절차적 사운드 엔진 (SoundEngine)
+         3. SVG/Canvas 캐릭터 & 별자리 렌더러
+         4. 60fps 풀링 파티클 기반 아케이드 게임 루프 및 입력 제어
+         ===================================================================== */
+      (function () {
+        'use strict';
+
+        /* -------------------------------------------------------------------
+           1. 황도 12궁 정의 (별자리 좌표, 고유 파스텔 컬러, 패시브 스킬)
+           각 별자리는 5개의 별자리 선(edges)을 가지며,
+           별빛 조각 10개를 모을 때마다 선이 1개씩 연결되어 총 50개로 각성합니다.
+           ------------------------------------------------------------------- */
+        const ZODIAC_LIST = [
+          {
+            id: 'aries',
+            name: '양자리',
+            symbol: '♈',
+            element: '불의 별자리',
+            dateText: '3.21 ~ 4.19',
+            dateRangeFull: '3월 21일 ~ 4월 19일',
+            startMonth: 3,
+            startDay: 21,
+            endMonth: 4,
+            endDay: 19,
+            color: '#FF9E9E',
+            glow: '#FFD2D2',
+            accent: '#FF6B7B',
+            crestType: 'horns',
+            skillName: '돌진 가속',
+            skillDesc: '이동 반응 속도 +20% 상승 및 모든 별빛 점수 +15% 보너스를 얻습니다.',
+            passive: { speedMult: 1.2, scoreMult: 1.15 },
+            stars: [
+              { x: 0.16, y: 0.34 },
+              { x: 0.42, y: 0.30 },
+              { x: 0.64, y: 0.42 },
+              { x: 0.80, y: 0.56 },
+              { x: 0.72, y: 0.72 },
+              { x: 0.32, y: 0.54 },
+            ],
+            edges: [[0, 1], [1, 2], [2, 3], [3, 4], [1, 5]],
+          },
+          {
+            id: 'taurus',
+            name: '황소자리',
+            symbol: '♉',
+            element: '땅의 별자리',
+            dateText: '4.20 ~ 5.20',
+            dateRangeFull: '4월 20일 ~ 5월 20일',
+            startMonth: 4,
+            startDay: 20,
+            endMonth: 5,
+            endDay: 20,
+            color: '#9BE7B0',
+            glow: '#D2FCE0',
+            accent: '#59C982',
+            crestType: 'bull',
+            skillName: '대지의 축복',
+            skillDesc: '별빛 조각을 수집할 때마다 기본 점수를 +25% 추가로 획득합니다.',
+            passive: { scoreMult: 1.25 },
+            stars: [
+              { x: 0.18, y: 0.24 },
+              { x: 0.42, y: 0.44 },
+              { x: 0.56, y: 0.52 },
+              { x: 0.82, y: 0.30 },
+              { x: 0.66, y: 0.74 },
+              { x: 0.30, y: 0.68 },
+            ],
+            edges: [[0, 1], [1, 2], [2, 3], [2, 4], [1, 5]],
+          },
+          {
+            id: 'gemini',
+            name: '쌍둥이자리',
+            symbol: '♊',
+            element: '바람의 별자리',
+            dateText: '5.21 ~ 6.21',
+            dateRangeFull: '5월 21일 ~ 6월 21일',
+            startMonth: 5,
+            startDay: 21,
+            endMonth: 6,
+            endDay: 21,
+            color: '#FFE68C',
+            glow: '#FFF5C4',
+            accent: '#F5C443',
+            crestType: 'twinStars',
+            skillName: '쌍둥이 질주',
+            skillDesc: '이동 속도가 15% 상승하고 연속 별빛 콤보 유지 시간이 늘어납니다.',
+            passive: { speedMult: 1.15, comboWindowBonus: 1.5 },
+            stars: [
+              { x: 0.30, y: 0.22 },
+              { x: 0.66, y: 0.24 },
+              { x: 0.34, y: 0.50 },
+              { x: 0.64, y: 0.52 },
+              { x: 0.28, y: 0.78 },
+              { x: 0.72, y: 0.78 },
+            ],
+            edges: [[0, 1], [0, 2], [1, 3], [2, 4], [3, 5]],
+          },
+          {
+            id: 'cancer',
+            name: '게자리',
+            symbol: '♋',
+            element: '물의 별자리',
+            dateText: '6.22 ~ 7.22',
+            dateRangeFull: '6월 22일 ~ 7월 22일',
+            startMonth: 6,
+            startDay: 22,
+            endMonth: 7,
+            endDay: 22,
+            color: '#9EE8FF',
+            glow: '#D6F6FF',
+            accent: '#4CC9F0',
+            crestType: 'crescent',
+            skillName: '달빛 수호막',
+            skillDesc: '시작 시 보호막 1회를 얻고, 별자리 각성 종료마다 보호막이 재생됩니다.',
+            passive: { startShield: true, regenShieldOnFeverEnd: true },
+            stars: [
+              { x: 0.48, y: 0.20 },
+              { x: 0.48, y: 0.48 },
+              { x: 0.26, y: 0.72 },
+              { x: 0.72, y: 0.72 },
+              { x: 0.30, y: 0.34 },
+              { x: 0.68, y: 0.36 },
+            ],
+            edges: [[0, 1], [1, 2], [1, 3], [0, 4], [1, 5]],
+          },
+          {
+            id: 'leo',
+            name: '사자자리',
+            symbol: '♌',
+            element: '불의 별자리',
+            dateText: '7.23 ~ 8.22',
+            dateRangeFull: '7월 23일 ~ 8월 22일',
+            startMonth: 7,
+            startDay: 23,
+            endMonth: 8,
+            endDay: 22,
+            color: '#FFC285',
+            glow: '#FFE4C7',
+            accent: '#FF9A44',
+            crestType: 'crown',
+            skillName: '태양의 방패',
+            skillDesc: '운석 충돌 시 운석을 파괴하는 보호막 1회를 보유합니다. (25초마다 재충전)',
+            passive: { startShield: true, shieldCooldown: 25 },
+            stars: [
+              { x: 0.26, y: 0.28 },
+              { x: 0.42, y: 0.20 },
+              { x: 0.46, y: 0.42 },
+              { x: 0.36, y: 0.64 },
+              { x: 0.72, y: 0.56 },
+              { x: 0.84, y: 0.72 },
+            ],
+            edges: [[0, 1], [1, 2], [2, 3], [2, 4], [4, 5]],
+          },
+          {
+            id: 'virgo',
+            name: '처녀자리',
+            symbol: '♍',
+            element: '땅의 별자리',
+            dateText: '8.23 ~ 9.22',
+            dateRangeFull: '8월 23일 ~ 9월 22일',
+            startMonth: 8,
+            startDay: 23,
+            endMonth: 9,
+            endDay: 22,
+            color: '#D7B5FF',
+            glow: '#EEE0FF',
+            accent: '#B37BFF',
+            crestType: 'tiara',
+            skillName: '완벽한 조율',
+            skillDesc: '별빛 조각 획득 시 25% 확률로 별빛 조각을 1개 더 채워 빠르게 각성합니다.',
+            passive: { bonusShardChance: 0.25 },
+            stars: [
+              { x: 0.20, y: 0.38 },
+              { x: 0.40, y: 0.32 },
+              { x: 0.54, y: 0.50 },
+              { x: 0.76, y: 0.34 },
+              { x: 0.70, y: 0.72 },
+              { x: 0.34, y: 0.68 },
+            ],
+            edges: [[0, 1], [1, 2], [2, 3], [2, 4], [2, 5]],
+          },
+          {
+            id: 'libra',
+            name: '천칭자리',
+            symbol: '♎',
+            element: '바람의 별자리',
+            dateText: '9.23 ~ 10.22',
+            dateRangeFull: '9월 23일 ~ 10월 22일',
+            startMonth: 9,
+            startDay: 23,
+            endMonth: 10,
+            endDay: 22,
+            color: '#FFB3D9',
+            glow: '#FFDDF0',
+            accent: '#FF73B9',
+            crestType: 'halo',
+            skillName: '조화의 균형',
+            skillDesc: '별자리 각성(피버 모드) 지속 시간이 2초 늘어나 총 7초간 무적이 유지됩니다.',
+            passive: { feverDurationBonus: 2.0 },
+            stars: [
+              { x: 0.50, y: 0.22 },
+              { x: 0.24, y: 0.46 },
+              { x: 0.76, y: 0.46 },
+              { x: 0.32, y: 0.74 },
+              { x: 0.68, y: 0.74 },
+              { x: 0.50, y: 0.52 },
+            ],
+            edges: [[0, 1], [0, 2], [1, 3], [2, 4], [1, 5]],
+          },
+          {
+            id: 'scorpio',
+            name: '전갈자리',
+            symbol: '♏',
+            element: '물의 별자리',
+            dateText: '10.23 ~ 11.21',
+            dateRangeFull: '10월 23일 ~ 11월 21일',
+            startMonth: 10,
+            startDay: 23,
+            endMonth: 11,
+            endDay: 21,
+            color: '#E2A6FF',
+            glow: '#F3DBFF',
+            accent: '#C76DFF',
+            crestType: 'spires',
+            skillName: '별빛 관통',
+            skillDesc: '피버 모드 중 운석을 부술 때마다 +120점의 강력한 추가 점수를 얻습니다.',
+            passive: { feverSmashBonus: 120 },
+            stars: [
+              { x: 0.22, y: 0.26 },
+              { x: 0.38, y: 0.38 },
+              { x: 0.46, y: 0.58 },
+              { x: 0.58, y: 0.76 },
+              { x: 0.78, y: 0.72 },
+              { x: 0.80, y: 0.56 },
+            ],
+            edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]],
+          },
+          {
+            id: 'sagittarius',
+            name: '사수자리',
+            symbol: '♐',
+            element: '불의 별자리',
+            dateText: '11.22 ~ 12.21',
+            dateRangeFull: '11월 22일 ~ 12월 21일',
+            startMonth: 11,
+            startDay: 22,
+            endMonth: 12,
+            endDay: 21,
+            color: '#9EC5FF',
+            glow: '#D6E7FF',
+            accent: '#5B9DFF',
+            crestType: 'arrow',
+            skillName: '유성 사냥꾼',
+            skillDesc: '3조각 가치의 황금 대별빛이 등장할 확률이 2배로 증가합니다.',
+            passive: { goldenChanceMult: 2.0 },
+            stars: [
+              { x: 0.24, y: 0.68 },
+              { x: 0.46, y: 0.52 },
+              { x: 0.74, y: 0.28 },
+              { x: 0.40, y: 0.28 },
+              { x: 0.68, y: 0.66 },
+              { x: 0.58, y: 0.42 },
+            ],
+            edges: [[0, 1], [1, 2], [3, 1], [1, 4], [5, 2]],
+          },
+          {
+            id: 'capricorn',
+            name: '염소자리',
+            symbol: '♑',
+            element: '땅의 별자리',
+            dateText: '12.22 ~ 1.19',
+            dateRangeFull: '12월 22일 ~ 1월 19일',
+            startMonth: 12,
+            startDay: 22,
+            endMonth: 1,
+            endDay: 19,
+            color: '#A9E6D8',
+            glow: '#D9F7F0',
+            accent: '#53C7AF',
+            crestType: 'diamond',
+            skillName: '단단한 의지',
+            skillDesc: '캐릭터의 피격 판정 크기가 18% 줄어들어 좁은 운석 틈새도 쉽게 피합니다.',
+            passive: { hitboxScale: 0.82 },
+            stars: [
+              { x: 0.20, y: 0.34 },
+              { x: 0.50, y: 0.40 },
+              { x: 0.80, y: 0.28 },
+              { x: 0.68, y: 0.66 },
+              { x: 0.42, y: 0.74 },
+              { x: 0.28, y: 0.56 },
+            ],
+            edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]],
+          },
+          {
+            id: 'aquarius',
+            name: '물병자리',
+            symbol: '♒',
+            element: '바람의 별자리',
+            dateText: '1.20 ~ 2.18',
+            dateRangeFull: '1월 20일 ~ 2월 18일',
+            startMonth: 1,
+            startDay: 20,
+            endMonth: 2,
+            endDay: 18,
+            color: '#8CF0EE',
+            glow: '#CEFCFB',
+            accent: '#34D5D3',
+            crestType: 'waves',
+            skillName: '별빛 자석',
+            skillDesc: '주변 별빛 조각을 자동으로 끌어당기는 자석 범위가 65% 넓어집니다.',
+            passive: { magnetMult: 1.65 },
+            stars: [
+              { x: 0.18, y: 0.46 },
+              { x: 0.34, y: 0.32 },
+              { x: 0.50, y: 0.50 },
+              { x: 0.66, y: 0.34 },
+              { x: 0.82, y: 0.54 },
+              { x: 0.62, y: 0.74 },
+            ],
+            edges: [[0, 1], [1, 2], [2, 3], [3, 4], [2, 5]],
+          },
+          {
+            id: 'pisces',
+            name: '물고기자리',
+            symbol: '♓',
+            element: '물의 별자리',
+            dateText: '2.19 ~ 3.20',
+            dateRangeFull: '2월 19일 ~ 3월 20일',
+            startMonth: 2,
+            startDay: 19,
+            endMonth: 3,
+            endDay: 20,
+            color: '#B3C6FF',
+            glow: '#DFE8FF',
+            accent: '#7698FF',
+            crestType: 'fins',
+            skillName: '은하 유영',
+            skillDesc: '운석을 아슬아슬하게 스쳐 지나갈 때마다 +50점 보너스와 순간 가속을 얻습니다.',
+            passive: { nearMissBonus: 50 },
+            stars: [
+              { x: 0.20, y: 0.30 },
+              { x: 0.34, y: 0.52 },
+              { x: 0.50, y: 0.74 },
+              { x: 0.68, y: 0.56 },
+              { x: 0.80, y: 0.36 },
+              { x: 0.72, y: 0.24 },
+            ],
+            edges: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5]],
+          },
+        ];
+
+        /* -------------------------------------------------------------------
+           순수 게임 규칙 엔진 (단위 테스트 및 런타임 공용)
+           ------------------------------------------------------------------- */
+        const SHARDS_PER_LINE = 10;
+        const LINES_PER_CONSTELLATION = 5;
+        const BASE_FEVER_DURATION = 5.0;
+        const BASE_MAGNET_RADIUS = 108;
+        const BASE_PLAYER_HITBOX = 17;
+
+        const DAYS_IN_MONTH = [0, 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+
+        /** 월/일 유효성 검사 */
+        function isValidMonthDay(month, day) {
+          const m = Number(month);
+          const d = Number(day);
+          if (!Number.isInteger(m) || !Number.isInteger(d)) return false;
+          if (m < 1 || m > 12) return false;
+          return d >= 1 && d <= DAYS_IN_MONTH[m];
+        }
+
+        /** 생년월일(월/일)로 황도 12궁 자동 추천 */
+        function getZodiacByBirthday(month, day) {
+          if (!isValidMonthDay(month, day)) return null;
+          const m = Number(month);
+          const d = Number(day);
+          const md = m * 100 + d;
+
+          for (let i = 0; i < ZODIAC_LIST.length; i++) {
+            const z = ZODIAC_LIST[i];
+            const start = z.startMonth * 100 + z.startDay;
+            const end = z.endMonth * 100 + z.endDay;
+            if (start <= end) {
+              if (md >= start && md <= end) return z;
+            } else {
+              // 염소자리처럼 연도를 넘어가는 구간 (12.22 ~ 1.19)
+              if (md >= start || md <= end) return z;
+            }
+          }
+          return ZODIAC_LIST[0];
+        }
+
+        /** ID로 별자리 조회 */
+        function getZodiacById(id) {
+          return ZODIAC_LIST.find((z) => z.id === id) || ZODIAC_LIST[4]; // 기본: 사자자리
+        }
+
+        /** 생존 시간에 따른 난이도 지표 계산 (속도, 출현 주기, 동시 운석 수, 패턴 해금) */
+        function computeDifficulty(elapsedSeconds) {
+          const t = Math.max(0, elapsedSeconds);
+          const level = Math.min(1, t / 95); // 약 95초에 걸쳐 부드럽게 최고조 도달
+          return {
+            meteorSpeedScale: 1 + t * 0.0155 + Math.pow(level, 1.4) * 0.45,
+            meteorInterval: Math.max(0.28, 1.12 - t * 0.0115),
+            starInterval: Math.max(0.36, 0.56 - t * 0.002),
+            maxMeteors: Math.min(26, 7 + Math.floor(t / 7)),
+            allowCometLancer: t >= 12,
+            allowSwayingShard: t >= 24,
+            lancerChance: t < 12 ? 0 : Math.min(0.28, 0.1 + (t - 12) * 0.003),
+            swayChance: t < 24 ? 0 : Math.min(0.32, 0.14 + (t - 24) * 0.003),
+          };
+        }
+
+        /** 별빛 조각 수집 시 점수, 별자리 선 연결, 피버 각성 발동 계산 */
+        function applyStarlightPickup(state, zodiac, shardValue, basePoints) {
+          const passive = zodiac.passive || {};
+          const scoreMult = (passive.scoreMult || 1) * (state.feverTimer > 0 ? 2 : 1);
+          const comboBonus = 1 + Math.min(0.5, state.combo * 0.05);
+          const gainedPoints = Math.round(basePoints * scoreMult * comboBonus);
+
+          const next = {
+            score: state.score + gainedPoints,
+            totalShards: state.totalShards + shardValue,
+            shardProgress: state.shardProgress,
+            connectedLines: state.connectedLines,
+            feverTimer: state.feverTimer,
+            feverMaxDuration: state.feverMaxDuration,
+            feverCount: state.feverCount,
+            combo: state.combo + 1,
+            linesAdded: 0,
+            feverTriggered: false,
+            gainedPoints,
+          };
+
+          // 피버 중이 아닐 때만 별자리 선 진행도 누적
+          if (next.feverTimer <= 0) {
+            next.shardProgress += shardValue;
+            while (next.shardProgress >= SHARDS_PER_LINE) {
+              next.shardProgress -= SHARDS_PER_LINE;
+              next.connectedLines += 1;
+              next.linesAdded += 1;
+              if (next.connectedLines >= LINES_PER_CONSTELLATION) {
+                const dur = BASE_FEVER_DURATION + (passive.feverDurationBonus || 0);
+                next.connectedLines = LINES_PER_CONSTELLATION;
+                next.shardProgress = 0;
+                next.feverTimer = dur;
+                next.feverMaxDuration = dur;
+                next.feverCount += 1;
+                next.feverTriggered = true;
+                break;
+              }
+            }
+          }
+
+          return next;
+        }
+
+        /** 운석 충돌 결과 판정 (피버 파괴 / 보호막 방어 / 게임 오버) */
+        function resolveMeteorCollision(state, zodiac) {
+          const passive = zodiac.passive || {};
+          if (state.feverTimer > 0) {
+            const baseSmash = 40 + (passive.feverSmashBonus || 0);
+            return {
+              outcome: 'fever_smash',
+              bonusScore: baseSmash * 2, // 피버 점수 2배 적용
+              shieldRemaining: state.hasShield,
+              shieldCooldown: state.shieldCooldownTimer,
+            };
+          }
+          if (state.invulnTimer > 0) {
+            return {
+              outcome: 'ignored',
+              bonusScore: 0,
+              shieldRemaining: state.hasShield,
+              shieldCooldown: state.shieldCooldownTimer,
+            };
+          }
+          if (state.hasShield) {
+            return {
+              outcome: 'shield_break',
+              bonusScore: 30,
+              shieldRemaining: false,
+              shieldCooldown: passive.shieldCooldown || 0,
+            };
+          }
+          return {
+            outcome: 'gameover',
+            bonusScore: 0,
+            shieldRemaining: false,
+            shieldCooldown: state.shieldCooldownTimer,
+          };
+        }
+
+        /** 원형 충돌 판정 */
+        function circlesIntersect(ax, ay, ar, bx, by, br) {
+          const dx = ax - bx;
+          const dy = ay - by;
+          const rSum = ar + br;
+          return dx * dx + dy * dy <= rSum * rSum;
+        }
+
+        /** MM:SS 시간 포맷 */
+        function formatTime(seconds) {
+          const total = Math.max(0, Math.floor(seconds));
+          const mins = Math.floor(total / 60);
+          const secs = total % 60;
+          return String(mins).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+        }
+
+        /* -------------------------------------------------------------------
+           별자리 프롤로그 스토리텔링 챕터 및 12궁 별자리 서사
+           ------------------------------------------------------------------- */
+        const STORY_CHAPTERS = [
+          {
+            chapterLabel: '제1장 / 3 · 별자리 프롤로그',
+            headline: '빛을 잃은 황도 12궁의 밤하늘',
+            body: '오래전, 은하수를 수놓던 황도 12궁의 별자리들이 어두운 운석 폭풍에 휩쓸려 수많은 별빛 조각으로 흩어지고 말았습니다.',
+            ctaText: '다음 이야기',
+            litLines: 1,
+            zodiacId: 'pisces',
+          },
+          {
+            chapterLabel: '제2장 / 3 · 깨어나는 수호령',
+            headline: '흩어진 별빛을 잇는 열두 별의 수호령',
+            body: '고요한 밤하늘 끝자락에서 열두 별자리의 수호령이 다시 눈을 떴습니다. 어두운 운석을 피해 별빛 조각 10개를 모을 때마다 끊어진 별의 선이 하나씩 이어집니다.',
+            ctaText: '다음 이야기',
+            litLines: 3,
+            zodiacId: 'aquarius',
+          },
+          {
+            chapterLabel: '제3장 / 3 · 별자리 각성',
+            headline: '당신의 별자리를 깨울 시간입니다',
+            body: '다섯 개의 선이 모두 연결되어 별자리가 완성되는 순간, 찬란한 각성(피버)이 시작됩니다. 이제 당신의 탄생 별자리를 선택해 밤하늘로 날아오르세요.',
+            ctaText: '별자리 선택하기',
+            litLines: 5,
+            zodiacId: 'leo',
+          },
+        ];
+
+        const ZODIAC_STORY_QUOTES = {
+          aries: '황금 양털의 빛을 품고 새벽을 여는 첫 번째 수호령, 거침없는 질주로 어둠을 가릅니다.',
+          taurus: '고요한 대지의 별빛을 품은 수호령, 모은 별빛마다 풍요로운 축복의 빛을 더합니다.',
+          gemini: '나란히 빛나는 두 쌍둥이 별의 수호령, 경쾌한 바람처럼 밤하늘을 누빕니다.',
+          cancer: '은빛 달빛 아래 별의 요람을 지키는 수호령, 부드러운 달빛 보호막으로 여정을 감쌉니다.',
+          leo: '네메아의 밤을 밝히던 황금 갈기의 수호자, 쓰러지지 않는 태양의 방패로 별빛을 지킵니다.',
+          virgo: '별의 궤도를 섬세하게 조율하는 수호령, 흩어진 별빛 조각의 공명을 한층 깊게 끌어올립니다.',
+          libra: '밤하늘의 균형을 수호하는 천칭의 수호령, 각성의 빛이 더 오래 머물도록 조화를 이룹니다.',
+          scorpio: '붉은 안타레스의 의지를 계승한 수호령, 각성한 빛으로 다가오는 운석을 단숨에 관통합니다.',
+          sagittarius: '은하의 중심을 겨누는 별빛 궁수, 밤하늘 깊은 곳의 황금 대별빛을 찾아냅니다.',
+          capricorn: '별빛 봉우리를 오르는 굳건한 수호령, 날렵하고 단단한 몸짓으로 좁은 운석 사이를 빠져나갑니다.',
+          aquarius: '은하수의 샘을 품은 지혜의 수호령, 흐르는 별빛 조각들을 자신의 곁으로 부드럽게 이끕니다.',
+          pisces: '은빛 물결로 이어진 두 별의 수호령, 운석의 틈새를 스치듯 유영하며 별빛 추진력을 얻습니다.',
+        };
+
+        ZODIAC_LIST.forEach((z) => {
+          z.storyQuote = ZODIAC_STORY_QUOTES[z.id] || '';
+        });
+
+        /** 프롤로그 다음 단계 계산 (마지막 장이면 null 반환 -> 타이틀 전환) */
+        function getNextIntroIndex(currentIndex) {
+          if (currentIndex + 1 < STORY_CHAPTERS.length) {
+            return currentIndex + 1;
+          }
+          return null;
+        }
+
+        // 순수 로직 모듈 노출 (단위 테스트 검증용)
+        const StarlightCore = {
+          ZODIAC_LIST,
+          STORY_CHAPTERS,
+          SHARDS_PER_LINE,
+          LINES_PER_CONSTELLATION,
+          BASE_FEVER_DURATION,
+          BASE_MAGNET_RADIUS,
+          BASE_PLAYER_HITBOX,
+          isValidMonthDay,
+          getZodiacByBirthday,
+          getZodiacById,
+          getNextIntroIndex,
+          computeDifficulty,
+          applyStarlightPickup,
+          resolveMeteorCollision,
+          circlesIntersect,
+          formatTime,
+        };
+
+        if (typeof window !== 'undefined') {
+          window.StarlightCore = StarlightCore;
+        }
+        if (typeof globalThis !== 'undefined') {
+          globalThis.StarlightCore = StarlightCore;
+        }
+
+        // 브라우저 DOM 환경이 아닌 단위 테스트(Node VM) 실행 시 여기서 종료
+        if (typeof document === 'undefined') {
+          return;
+        }
+
+        /* -------------------------------------------------------------------
+           2. Web Audio API 절차적 사운드 엔진 (외부 음원 파일 없음)
+           ------------------------------------------------------------------- */
+        class SoundEngine {
+          constructor() {
+            this.ctx = null;
+            this.unlocked = false;
+            this.muted = false;
+            try {
+              this.muted = localStorage.getItem('starlight_dash_muted') === '1';
+            } catch (_) {
+              this.muted = false;
+            }
+          }
+
+          unlock() {
+            this.unlocked = true;
+            this.ensureContext();
+          }
+
+          ensureContext() {
+            if (this.muted || !this.unlocked) return null;
+            if (!this.ctx) {
+              const AudioCtx = window.AudioContext || window.webkitAudioContext;
+              if (!AudioCtx) return null;
+              this.ctx = new AudioCtx();
+            }
+            if (this.ctx.state === 'suspended') {
+              this.ctx.resume().catch(() => {});
+            }
+            return this.ctx;
+          }
+
+          setMuted(flag) {
+            this.muted = Boolean(flag);
+            try {
+              localStorage.setItem('starlight_dash_muted', this.muted ? '1' : '0');
+            } catch (_) {}
+          }
+
+          toggleMute() {
+            this.setMuted(!this.muted);
+            return this.muted;
+          }
+
+          /** 별빛 조각 획득 효과음 (콤보에 따라 펜타토닉 음계 상승) */
+          playStarPickup(combo, isGolden) {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const scale = [523.25, 587.33, 659.25, 783.99, 880.0, 1046.5, 1174.66, 1318.51];
+            const idx = Math.min(scale.length - 1, combo % scale.length);
+            const jitter = 0.97 + Math.random() * 0.06;
+            const freq = scale[idx] * jitter * (isGolden ? 1.25 : 1);
+
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = isGolden ? 'triangle' : 'sine';
+            osc.frequency.setValueAtTime(freq, now);
+            osc.frequency.exponentialRampToValueAtTime(freq * 1.18, now + 0.09);
+
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(isGolden ? 0.14 : 0.095, now + 0.012);
+            gain.gain.exponentialRampToValueAtTime(0.0008, now + (isGolden ? 0.26 : 0.16));
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + (isGolden ? 0.28 : 0.18));
+
+            if (isGolden) {
+              const over = ctx.createOscillator();
+              const oGain = ctx.createGain();
+              over.type = 'sine';
+              over.frequency.setValueAtTime(freq * 1.5, now + 0.03);
+              oGain.gain.setValueAtTime(0.001, now + 0.03);
+              oGain.gain.linearRampToValueAtTime(0.08, now + 0.05);
+              oGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.3);
+              over.connect(oGain);
+              oGain.connect(ctx.destination);
+              over.start(now + 0.03);
+              over.stop(now + 0.32);
+            }
+          }
+
+          /** 별자리 선 연결 아르페지오 */
+          playConstellationLine(lineIndex) {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const baseNotes = [440, 493.88, 523.25, 587.33, 659.25];
+            const root = baseNotes[Math.min(baseNotes.length - 1, Math.max(0, lineIndex - 1))];
+            const ratios = [1, 1.25, 1.5];
+
+            ratios.forEach((r, i) => {
+              const t = now + i * 0.055;
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(root * r, t);
+              gain.gain.setValueAtTime(0.001, t);
+              gain.gain.linearRampToValueAtTime(0.1, t + 0.015);
+              gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.34);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(t);
+              osc.stop(t + 0.36);
+            });
+          }
+
+          /** 별자리 각성(피버 모드) 발동 팡파르 */
+          playFeverAwaken() {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const chord = [523.25, 659.25, 783.99, 1046.5, 1318.51];
+
+            chord.forEach((freq, i) => {
+              const t = now + i * 0.045;
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = i % 2 === 0 ? 'triangle' : 'sine';
+              osc.frequency.setValueAtTime(freq, t);
+              osc.frequency.exponentialRampToValueAtTime(freq * 1.015, t + 0.5);
+
+              gain.gain.setValueAtTime(0.001, t);
+              gain.gain.linearRampToValueAtTime(0.11, t + 0.03);
+              gain.gain.exponentialRampToValueAtTime(0.0008, t + 0.65);
+
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(t);
+              osc.stop(t + 0.68);
+            });
+          }
+
+          /** 운석 파괴 (피버 충돌 또는 보호막 방어) */
+          playMeteorSmash(isShield) {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = isShield ? 'triangle' : 'sawtooth';
+            osc.frequency.setValueAtTime(isShield ? 420 : 320, now);
+            osc.frequency.exponentialRampToValueAtTime(isShield ? 840 : 95, now + 0.16);
+
+            gain.gain.setValueAtTime(0.13, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.2);
+          }
+
+          /** 물고기자리 니어미스 / 보호막 충전 효과음 */
+          playSparkleChime() {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(987.77, now);
+            osc.frequency.exponentialRampToValueAtTime(1479.98, now + 0.12);
+            gain.gain.setValueAtTime(0.001, now);
+            gain.gain.linearRampToValueAtTime(0.08, now + 0.015);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.2);
+          }
+
+          /** 게임 오버 충돌음 */
+          playGameOver() {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+
+            // 저음 충격파
+            const thud = ctx.createOscillator();
+            const tGain = ctx.createGain();
+            thud.type = 'sawtooth';
+            thud.frequency.setValueAtTime(160, now);
+            thud.frequency.exponentialRampToValueAtTime(42, now + 0.32);
+            tGain.gain.setValueAtTime(0.18, now);
+            tGain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+            thud.connect(tGain);
+            tGain.connect(ctx.destination);
+            thud.start(now);
+            thud.stop(now + 0.38);
+
+            // 하강 차임
+            [392.0, 329.63, 261.63].forEach((freq, i) => {
+              const t = now + 0.08 + i * 0.11;
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = 'triangle';
+              osc.frequency.setValueAtTime(freq, t);
+              gain.gain.setValueAtTime(0.001, t);
+              gain.gain.linearRampToValueAtTime(0.09, t + 0.015);
+              gain.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(t);
+              osc.stop(t + 0.3);
+            });
+          }
+
+          /** UI 버튼 클릭음 */
+          playUiTap() {
+            const ctx = this.ensureContext();
+            if (!ctx) return;
+            const now = ctx.currentTime;
+            const osc = ctx.createOscillator();
+            const gain = ctx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(660, now);
+            osc.frequency.exponentialRampToValueAtTime(880, now + 0.05);
+            gain.gain.setValueAtTime(0.05, now);
+            gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+            osc.connect(gain);
+            gain.connect(ctx.destination);
+            osc.start(now);
+            osc.stop(now + 0.08);
+          }
+        }
+
+        /* -------------------------------------------------------------------
+           3. 별자리 심볼 벡터 패스 & 캐릭터 SVG 생성기 (이모지 없는 선명한 벡터)
+           ------------------------------------------------------------------- */
+        const ZODIAC_GLYPH_PATHS = {
+          aries: 'M5 8 C5 4 9 4 12 10 C15 4 19 4 19 8 M12 10 L12 20',
+          taurus: 'M6 5 C6 9 18 9 18 5 M12 14 m-4.8 0 a4.8 4.8 0 1 0 9.6 0 a4.8 4.8 0 1 0 -9.6 0',
+          gemini: 'M6 5 Q12 8 18 5 M6 19 Q12 16 18 19 M9.5 6.5 L9.5 17.5 M14.5 6.5 L14.5 17.5',
+          cancer: 'M7.5 9.5 m-2.5 0 a2.5 2.5 0 1 0 5 0 a2.5 2.5 0 1 0 -5 0 M16.5 14.5 m-2.5 0 a2.5 2.5 0 1 0 5 0 a2.5 2.5 0 1 0 -5 0 M8 7 C12 5 16 6 19 9 M16 17 C12 19 8 18 5 15',
+          leo: 'M7 15 m-2.6 0 a2.6 2.6 0 1 0 5.2 0 a2.6 2.6 0 1 0 -5.2 0 M9.4 13.5 C10 6 17 5 16.5 12 C16 16 18.5 18.5 20 17',
+          virgo: 'M5 6 L5 17 M5 10 C5 6 9.5 6 9.5 10 L9.5 17 M9.5 10 C9.5 6 14 6 14 10 L14 17 M14 10 C18 8 19 14 14 18 M15.5 15 L19 19',
+          libra: 'M5 17.5 L19 17.5 M5 13.5 L8.5 13.5 A3.5 3.5 0 1 1 15.5 13.5 L19 13.5',
+          scorpio: 'M5 6 L5 16 M5 10 C5 6 9.5 6 9.5 10 L9.5 16 M9.5 10 C9.5 6 14 6 14 10 L14 16 C14 19 17.5 19 19 16 M17 15 L19.5 15.5 L18.5 18',
+          sagittarius: 'M6 18 L18 6 M12 6 L18 6 L18 12 M8 11 L13 16',
+          capricorn: 'M5 6 L8.5 16 L12 8 C15 6 18 9 16 14 C14.5 17.5 18 19.5 19.5 17',
+          aquarius: 'M4 9.5 L7.5 6.5 L11 9.5 L14.5 6.5 L18 9.5 L20 8 M4 15.5 L7.5 12.5 L11 15.5 L14.5 12.5 L18 15.5 L20 14',
+          pisces: 'M7 5 C11 9 11 15 7 19 M17 5 C13 9 13 15 17 19 M5.5 12 L18.5 12',
+        };
+
+        function createZodiacGlyphSVG(zodiacId, size, strokeColor) {
+          const d = ZODIAC_GLYPH_PATHS[zodiacId] || ZODIAC_GLYPH_PATHS.leo;
+          return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${strokeColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="display:inline-block;vertical-align:-0.16em;" aria-hidden="true"><path d="${d}"/></svg>`;
+        }
+
+        function createZodiacCharacterSVG(zodiac, size) {
+          const s = size || 56;
+          const c = zodiac.color;
+          const g = zodiac.glow;
+          const a = zodiac.accent;
+          const glyphD = ZODIAC_GLYPH_PATHS[zodiac.id] || ZODIAC_GLYPH_PATHS.leo;
+
+          // 별자리별 고유 머리 장식 SVG 조각
+          let crestSvg = '';
+          switch (zodiac.crestType) {
+            case 'horns':
+              crestSvg = `<path d="M22 25 C14 14 22 10 27 18 M42 25 C50 14 42 10 37 18" fill="none" stroke="${g}" stroke-width="3.2" stroke-linecap="round"/>`;
+              break;
+            case 'bull':
+              crestSvg = `<path d="M19 26 C15 16 20 12 25 19 M45 26 C49 16 44 12 39 19" fill="none" stroke="${g}" stroke-width="3.4" stroke-linecap="round"/>`;
+              break;
+            case 'twinStars':
+              crestSvg = `<circle cx="22" cy="14" r="3.4" fill="${g}"/><circle cx="42" cy="14" r="3.4" fill="${g}"/><line x1="25" y1="14" x2="39" y2="14" stroke="${g}" stroke-width="1.6" stroke-dasharray="2 2"/>`;
+              break;
+            case 'crescent':
+              crestSvg = `<path d="M35 8 A8 8 0 1 0 35 20 A6 6 0 1 1 35 8 Z" fill="${g}"/>`;
+              break;
+            case 'crown':
+              crestSvg = `<path d="M22 21 L25 12 L32 17 L39 12 L42 21 Z" fill="${g}" stroke="#12172C" stroke-width="1.2" stroke-linejoin="round"/>`;
+              break;
+            case 'tiara':
+              crestSvg = `<path d="M21 21 Q32 10 43 21" fill="none" stroke="${g}" stroke-width="2.5" stroke-linecap="round"/><polygon points="32,9 35,15 32,19 29,15" fill="#FFFFFF"/>`;
+              break;
+            case 'halo':
+              crestSvg = `<ellipse cx="32" cy="13" rx="12" ry="3.6" fill="none" stroke="${g}" stroke-width="2.4"/>`;
+              break;
+            case 'spires':
+              crestSvg = `<polygon points="23,22 20,12 28,19" fill="${g}"/><polygon points="41,22 44,12 36,19" fill="${g}"/>`;
+              break;
+            case 'arrow':
+              crestSvg = `<line x1="22" y1="18" x2="43" y2="10" stroke="${g}" stroke-width="2.4" stroke-linecap="round"/><polygon points="44,9.5 37,9 41,15" fill="#FFFFFF"/>`;
+              break;
+            case 'diamond':
+              crestSvg = `<polygon points="32,8 37,15 32,21 27,15" fill="${g}" stroke="#12172C" stroke-width="1.2"/>`;
+              break;
+            case 'waves':
+              crestSvg = `<path d="M20 15 Q26 10 32 15 T44 15" fill="none" stroke="${g}" stroke-width="2.6" stroke-linecap="round"/>`;
+              break;
+            case 'fins':
+              crestSvg = `<path d="M16 34 C10 28 11 22 19 26 M48 34 C54 28 53 22 45 26" fill="${g}" opacity="0.9"/>`;
+              break;
+          }
+
+          return `
+            <svg width="${s}" height="${s}" viewBox="0 0 64 64" fill="none" aria-hidden="true">
+              <!-- 반짝이는 파스텔 후광 -->
+              <circle cx="32" cy="34" r="24" fill="${c}" opacity="0.18"/>
+              <circle cx="32" cy="34" r="20" stroke="${g}" stroke-width="1.2" stroke-dasharray="3 4" opacity="0.65"/>
+              ${crestSvg}
+              <!-- 귀여운 별빛 수호령 몸체 -->
+              <circle cx="32" cy="35" r="15.5" fill="${c}" stroke="#10162E" stroke-width="2"/>
+              <ellipse cx="27" cy="29" rx="5" ry="3" fill="#FFFFFF" opacity="0.45" transform="rotate(-20 27 29)"/>
+              <!-- 표정 (눈 + 볼터치) -->
+              <circle cx="26.8" cy="33.4" r="2.1" fill="#12172C"/>
+              <circle cx="37.2" cy="33.4" r="2.1" fill="#12172C"/>
+              <circle cx="27.5" cy="32.7" r="0.7" fill="#FFFFFF"/>
+              <circle cx="37.9" cy="32.7" r="0.7" fill="#FFFFFF"/>
+              <ellipse cx="23.2" cy="36.6" rx="2.3" ry="1.2" fill="${a}" opacity="0.6"/>
+              <ellipse cx="40.8" cy="36.6" rx="2.3" ry="1.2" fill="${a}" opacity="0.6"/>
+              <!-- 별자리 벡터 심볼 -->
+              <g transform="translate(26.5, 38.2) scale(0.46)">
+                <path d="${glyphD}" fill="none" stroke="#10162E" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+              </g>
+            </svg>
+          `;
+        }
+
+        /** HUD 별자리 소켓 SVG 생성 */
+        function createSocketSVG(filled, color) {
+          if (filled) {
+            return `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M8 1 L10 6 L15 8 L10 10 L8 15 L6 10 L1 8 L6 6 Z" fill="${color}" stroke="#090E22" stroke-width="1"/>
+            </svg>`;
+          }
+          return `<svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M8 2 L9.6 6.4 L14 8 L9.6 9.6 L8 14 L6.4 9.6 L2 8 L6.4 6.4 Z" fill="none" stroke="rgba(185,197,232,0.42)" stroke-width="1.2"/>
+          </svg>`;
+        }
+
+        /* -------------------------------------------------------------------
+           4. DOM 요소 참조 및 상태 관리
+           ------------------------------------------------------------------- */
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+
+        const dom = {
+          btnMute: document.getElementById('btn-mute'),
+          iconSoundOn: document.getElementById('icon-sound-on'),
+          iconSoundOff: document.getElementById('icon-sound-off'),
+          btnPause: document.getElementById('btn-pause'),
+          btnStart: document.getElementById('btn-start'),
+          btnResume: document.getElementById('btn-resume'),
+          btnPauseRestart: document.getElementById('btn-pause-restart'),
+          btnPauseTitle: document.getElementById('btn-pause-title'),
+          btnRestart: document.getElementById('btn-restart'),
+          btnChangeZodiac: document.getElementById('btn-change-zodiac'),
+          zodiacGrid: document.getElementById('zodiac-grid'),
+          birthForm: document.getElementById('birthday-form'),
+          birthMonth: document.getElementById('birth-month'),
+          birthDay: document.getElementById('birth-day'),
+          birthFeedback: document.getElementById('birthday-feedback'),
+          introStoryCard: document.getElementById('intro-story-card'),
+          introChapterLabel: document.getElementById('intro-chapter-label'),
+          introHeadline: document.getElementById('intro-headline'),
+          introBody: document.getElementById('intro-body'),
+          introStepDots: document.getElementById('intro-step-dots'),
+          btnIntroNext: document.getElementById('btn-intro-next'),
+          btnIntroSkip: document.getElementById('btn-intro-skip'),
+          btnReplayStory: document.getElementById('btn-replay-story'),
+          heroAvatarStage: document.getElementById('hero-avatar-stage'),
+          heroZodiacName: document.getElementById('hero-zodiac-name'),
+          heroZodiacDates: document.getElementById('hero-zodiac-dates'),
+          heroZodiacElement: document.getElementById('hero-zodiac-element'),
+          heroStoryQuote: document.getElementById('hero-story-quote'),
+          heroSkillTitle: document.getElementById('hero-skill-title'),
+          heroSkillDesc: document.getElementById('hero-skill-desc'),
+          titleBestScore: document.getElementById('title-best-score'),
+          hudScore: document.getElementById('hud-score'),
+          hudBest: document.getElementById('hud-best'),
+          hudTime: document.getElementById('hud-time'),
+          hudSockets: document.getElementById('hud-sockets'),
+          hudShardText: document.getElementById('hud-shard-text'),
+          hudStatusRow: document.getElementById('hud-status-row'),
+          feverBanner: document.getElementById('fever-banner'),
+          feverLabel: document.getElementById('fever-label'),
+          feverBarFill: document.getElementById('fever-bar-fill'),
+          goAvatar: document.getElementById('gameover-avatar'),
+          goSummary: document.getElementById('gameover-zodiac-summary'),
+          goScore: document.getElementById('go-score'),
+          goShards: document.getElementById('go-shards'),
+          goTime: document.getElementById('go-time'),
+          goBest: document.getElementById('go-best'),
+          goFevers: document.getElementById('go-fevers'),
+          newRecordNotice: document.getElementById('new-record-notice'),
+        };
+
+        const sound = new SoundEngine();
+
+        const STORAGE_BEST_KEY = 'starlight_dash_best_score';
+        const STORAGE_ZODIAC_KEY = 'starlight_dash_selected_zodiac';
+
+        function loadBestScore() {
+          try {
+            const raw = localStorage.getItem(STORAGE_BEST_KEY);
+            const parsed = parseInt(raw || '0', 10);
+            return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+          } catch (_) {
+            return 0;
+          }
+        }
+
+        function saveBestScore(score) {
+          try {
+            localStorage.setItem(STORAGE_BEST_KEY, String(Math.floor(score)));
+          } catch (_) {}
+        }
+
+        function loadSavedZodiacId() {
+          try {
+            return localStorage.getItem(STORAGE_ZODIAC_KEY) || 'leo';
+          } catch (_) {
+            return 'leo';
+          }
+        }
+
+        function saveZodiacId(id) {
+          try {
+            localStorage.setItem(STORAGE_ZODIAC_KEY, id);
+          } catch (_) {}
+        }
+
+        /* -------------------------------------------------------------------
+           5. Zero-GC 풀링 파티클 & 플로팅 텍스트 버퍼
+           ------------------------------------------------------------------- */
+        const MAX_PARTICLES = 220;
+        const particlePool = [];
+        for (let i = 0; i < MAX_PARTICLES; i++) {
+          particlePool.push({
+            active: false,
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            life: 0,
+            maxLife: 1,
+            size: 3,
+            color: '#FFFFFF',
+            kind: 'spark', // 'spark' | 'star' | 'ring'
+          });
+        }
+        let particleCursor = 0;
+
+        function spawnParticle(x, y, vx, vy, life, size, color, kind) {
+          const p = particlePool[particleCursor];
+          particleCursor = (particleCursor + 1) % MAX_PARTICLES;
+          p.active = true;
+          p.x = x;
+          p.y = y;
+          p.vx = vx;
+          p.vy = vy;
+          p.life = life;
+          p.maxLife = life;
+          p.size = size;
+          p.color = color;
+          p.kind = kind || 'spark';
+        }
+
+        function spawnBurst(x, y, count, color, speedMin, speedMax, kind) {
+          for (let i = 0; i < count; i++) {
+            const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.45;
+            const speed = speedMin + Math.random() * (speedMax - speedMin);
+            spawnParticle(
+              x,
+              y,
+              Math.cos(angle) * speed,
+              Math.sin(angle) * speed,
+              0.32 + Math.random() * 0.36,
+              2.2 + Math.random() * 3.2,
+              color,
+              kind || 'spark'
+            );
+          }
+        }
+
+        const MAX_FLOAT_TEXTS = 18;
+        const floatTextPool = [];
+        for (let i = 0; i < MAX_FLOAT_TEXTS; i++) {
+          floatTextPool.push({
+            active: false,
+            x: 0,
+            y: 0,
+            vy: -42,
+            life: 0,
+            maxLife: 0.9,
+            text: '',
+            color: '#FFFFFF',
+            size: 14,
+          });
+        }
+        let floatTextCursor = 0;
+
+        function spawnFloatText(x, y, text, color, size) {
+          const ft = floatTextPool[floatTextCursor];
+          floatTextCursor = (floatTextCursor + 1) % MAX_FLOAT_TEXTS;
+          ft.active = true;
+          ft.x = x;
+          ft.y = y;
+          ft.vy = -48;
+          ft.life = 0.95;
+          ft.maxLife = 0.95;
+          ft.text = text;
+          ft.color = color || '#FFFFFF';
+          ft.size = size || 15;
+        }
+
+        /* -------------------------------------------------------------------
+           6. 배경 밤하늘 캐시 & 패럴랙스 별빛 레이어
+           ------------------------------------------------------------------- */
+        let viewWidth = window.innerWidth;
+        let viewHeight = window.innerHeight;
+        let dpr = Math.min(window.devicePixelRatio || 1, 2);
+        let skyCacheCanvas = document.createElement('canvas');
+        let skyCacheCtx = skyCacheCanvas.getContext('2d');
+
+        // 오프스크린 소프트 글로우 스프라이트 캐시 (매 프레임 그라데이션 할당 제거)
+        function createGlowSprite(innerRgba, midRgba) {
+          const c = document.createElement('canvas');
+          c.width = 64;
+          c.height = 64;
+          const gctx = c.getContext('2d');
+          const rg = gctx.createRadialGradient(32, 32, 2, 32, 32, 32);
+          rg.addColorStop(0, innerRgba);
+          rg.addColorStop(0.45, midRgba);
+          rg.addColorStop(1, 'rgba(0,0,0,0)');
+          gctx.fillStyle = rg;
+          gctx.fillRect(0, 0, 64, 64);
+          return c;
+        }
+        const glowSpriteWhite = createGlowSprite('rgba(220, 236, 255, 0.72)', 'rgba(180, 210, 255, 0.25)');
+        const glowSpriteGold = createGlowSprite('rgba(255, 230, 140, 0.85)', 'rgba(255, 200, 95, 0.3)');
+
+        // Canvas2D 별자리 심볼 Path2D 캐시
+        const canvasGlyphPaths = {};
+        if (typeof Path2D !== 'undefined') {
+          Object.keys(ZODIAC_GLYPH_PATHS).forEach((key) => {
+            canvasGlyphPaths[key] = new Path2D(ZODIAC_GLYPH_PATHS[key]);
+          });
+        }
+
+        const bgStars = [];
+        const shootingStars = [];
+
+        function initBackgroundStars() {
+          bgStars.length = 0;
+          const count = Math.min(140, Math.max(70, Math.floor((viewWidth * viewHeight) / 11000)));
+          const palette = ['#FFFFFF', '#DCE6FF', '#FFE9C6', '#D5C9FF', '#C4F5FF'];
+          for (let i = 0; i < count; i++) {
+            const depth = 0.25 + Math.random() * 0.85;
+            bgStars.push({
+              x: Math.random() * viewWidth,
+              y: Math.random() * viewHeight,
+              r: (0.7 + Math.random() * 1.6) * depth,
+              speed: 6 + depth * 18,
+              phase: Math.random() * Math.PI * 2,
+              twinkleSpeed: 1.4 + Math.random() * 2.4,
+              color: palette[i % palette.length],
+            });
+          }
+        }
+
+        function rebuildSkyCache() {
+          skyCacheCanvas.width = Math.max(1, Math.floor(viewWidth));
+          skyCacheCanvas.height = Math.max(1, Math.floor(viewHeight));
+          const sctx = skyCacheCtx;
+
+          // 깊은 밤하늘 그라데이션
+          const grad = sctx.createLinearGradient(0, 0, 0, viewHeight);
+          grad.addColorStop(0, '#050814');
+          grad.addColorStop(0.52, '#0C1430');
+          grad.addColorStop(1, '#161B3F');
+          sctx.fillStyle = grad;
+          sctx.fillRect(0, 0, viewWidth, viewHeight);
+
+          // 몽환적인 성운 오로라 구름 (저대비 소프트 라디얼)
+          const nebulae = [
+            { x: viewWidth * 0.2, y: viewHeight * 0.26, r: Math.max(viewWidth, viewHeight) * 0.36, c: 'rgba(98, 126, 234, 0.11)' },
+            { x: viewWidth * 0.8, y: viewHeight * 0.72, r: Math.max(viewWidth, viewHeight) * 0.34, c: 'rgba(182, 122, 232, 0.09)' },
+            { x: viewWidth * 0.52, y: viewHeight * 0.48, r: Math.max(viewWidth, viewHeight) * 0.3, c: 'rgba(105, 196, 218, 0.06)' },
+          ];
+          nebulae.forEach((n) => {
+            const rg = sctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r);
+            rg.addColorStop(0, n.c);
+            rg.addColorStop(1, 'rgba(0,0,0,0)');
+            sctx.fillStyle = rg;
+            sctx.fillRect(0, 0, viewWidth, viewHeight);
+          });
+        }
+
+        function resizeCanvas() {
+          viewWidth = window.innerWidth;
+          viewHeight = window.innerHeight;
+          dpr = Math.min(window.devicePixelRatio || 1, 2);
+          canvas.width = Math.floor(viewWidth * dpr);
+          canvas.height = Math.floor(viewHeight * dpr);
+          canvas.style.width = viewWidth + 'px';
+          canvas.style.height = viewHeight + 'px';
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+          rebuildSkyCache();
+          initBackgroundStars();
+          // 플레이어가 화면 밖에 나가지 않도록 보정
+          if (game.player) {
+            game.player.x = Math.max(28, Math.min(viewWidth - 28, game.player.x));
+            game.player.y = Math.max(28, Math.min(viewHeight - 28, game.player.y));
+          }
+        }
+
+        /* -------------------------------------------------------------------
+           7. 게임 런타임 상태 & 입력 시스템
+           ------------------------------------------------------------------- */
+        const game = {
+          state: 'intro', // 'intro' | 'title' | 'playing' | 'paused' | 'dying' | 'gameover'
+          introIndex: 0,
+          zodiac: getZodiacById(loadSavedZodiacId()),
+          bestScore: loadBestScore(),
+          score: 0,
+          totalShards: 0,
+          shardProgress: 0,
+          connectedLines: 0,
+          feverTimer: 0,
+          feverMaxDuration: BASE_FEVER_DURATION,
+          feverCount: 0,
+          combo: 0,
+          comboTimer: 0,
+          elapsed: 0,
+          hasShield: false,
+          shieldCooldownTimer: 0,
+          invulnTimer: 0,
+          speedBoostTimer: 0,
+          hitstopTimer: 0,
+          dyingTimer: 0,
+          shakeTrauma: 0,
+          linePulseTimer: 0,
+          lastConnectedEdge: -1,
+          starSpawnTimer: 0.2,
+          meteorSpawnTimer: 1.4,
+          shootingStarTimer: 3.5,
+          isNewRecord: false,
+
+          player: {
+            x: window.innerWidth * 0.5,
+            y: window.innerHeight * 0.65,
+            vx: 0,
+            vy: 0,
+            targetX: window.innerWidth * 0.5,
+            targetY: window.innerHeight * 0.65,
+            scaleX: 1,
+            scaleY: 1,
+            bobPhase: 0,
+            hitFlash: 0,
+            trail: [],
+          },
+
+          stars: [],
+          meteors: [],
+          telegraphs: [],
+        };
+
+        // 입력 허브 (마우스 추적 + 터치 드래그 + 방향키/WASD 통합)
+        const input = {
+          pointerActive: false,
+          touchDragging: false,
+          touchId: null,
+          pointerX: window.innerWidth * 0.5,
+          pointerY: window.innerHeight * 0.65,
+          keys: new Set(),
+        };
+
+        function screenToWorld(clientX, clientY) {
+          const rect = canvas.getBoundingClientRect();
+          return {
+            x: clientX - rect.left,
+            y: clientY - rect.top,
+          };
+        }
+
+        function clearInputs() {
+          input.keys.clear();
+          input.touchDragging = false;
+          input.touchId = null;
+        }
+
+        /* -------------------------------------------------------------------
+           8. UI 렌더링 및 동기화 (HUD 변경 시에만 DOM 갱신 — 60Hz 리렌더 방지)
+           ------------------------------------------------------------------- */
+        const hudCache = {
+          score: -1,
+          best: -1,
+          timeStr: '',
+          lines: -1,
+          shards: -1,
+          statusKey: '',
+          feverActive: false,
+          feverSecStr: '',
+        };
+
+        function updateMuteUI() {
+          dom.btnMute.setAttribute('aria-pressed', sound.muted ? 'true' : 'false');
+          dom.iconSoundOn.style.display = sound.muted ? 'none' : 'block';
+          dom.iconSoundOff.style.display = sound.muted ? 'block' : 'none';
+        }
+
+        function updateThemeAccent() {
+          document.documentElement.style.setProperty('--accent', game.zodiac.color);
+          document.documentElement.style.setProperty('--accent-soft', game.zodiac.color + '29');
+        }
+
+        function updateHeroPreview() {
+          const z = game.zodiac;
+          updateThemeAccent();
+          dom.heroAvatarStage.innerHTML = createZodiacCharacterSVG(z, 72);
+          dom.heroZodiacName.textContent = z.name;
+          dom.heroZodiacDates.textContent = z.dateRangeFull;
+          dom.heroZodiacElement.innerHTML = `${z.element} · 별자리 심볼 ${createZodiacGlyphSVG(z.id, 14, z.color)}`;
+          dom.heroStoryQuote.textContent = z.storyQuote;
+          dom.heroSkillTitle.textContent = `고유 패시브 · ${z.skillName}`;
+          dom.heroSkillDesc.textContent = z.skillDesc;
+          dom.titleBestScore.textContent = `${game.bestScore.toLocaleString('ko-KR')}점`;
+
+          // 12궁 그리드 선택 상태 동기화
+          const buttons = dom.zodiacGrid.querySelectorAll('.zodiac-card');
+          buttons.forEach((btn) => {
+            const isSelected = btn.dataset.zodiacId === z.id;
+            btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+          });
+        }
+
+        function buildZodiacGrid() {
+          dom.zodiacGrid.innerHTML = '';
+          ZODIAC_LIST.forEach((z) => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'zodiac-card';
+            btn.dataset.zodiacId = z.id;
+            btn.style.setProperty('--card-color', z.color);
+            btn.setAttribute('aria-pressed', z.id === game.zodiac.id ? 'true' : 'false');
+            btn.setAttribute('aria-label', `${z.name} (${z.dateRangeFull}) - ${z.skillName}`);
+
+            btn.innerHTML = `
+              <div class="zodiac-card-icon">${createZodiacCharacterSVG(z, 42)}</div>
+              <span class="zodiac-card-name">${z.name}</span>
+              <span class="zodiac-card-date">${z.dateText}</span>
+            `;
+
+            btn.addEventListener('click', () => {
+              selectZodiac(z.id, false);
+              sound.playUiTap();
+            });
+
+            dom.zodiacGrid.appendChild(btn);
+          });
+        }
+
+        function buildBirthdaySelectors() {
+          for (let m = 1; m <= 12; m++) {
+            const opt = document.createElement('option');
+            opt.value = String(m);
+            opt.textContent = `${m}월`;
+            if (m === 8) opt.selected = true;
+            dom.birthMonth.appendChild(opt);
+          }
+          for (let d = 1; d <= 31; d++) {
+            const opt = document.createElement('option');
+            opt.value = String(d);
+            opt.textContent = `${d}일`;
+            if (d === 10) opt.selected = true;
+            dom.birthDay.appendChild(opt);
+          }
+        }
+
+        function selectZodiac(id, fromBirthday) {
+          game.zodiac = getZodiacById(id);
+          saveZodiacId(game.zodiac.id);
+          updateHeroPreview();
+          // 타이틀 배경 캐릭터 파티클 효과
+          spawnBurst(
+            viewWidth * 0.5,
+            viewHeight * 0.5,
+            14,
+            game.zodiac.color,
+            50,
+            140,
+            'star'
+          );
+          if (!fromBirthday) {
+            dom.birthFeedback.textContent = '';
+            dom.birthFeedback.classList.remove('error');
+          }
+        }
+
+        function syncHUD(force) {
+          const scoreInt = Math.round(game.score);
+          if (force || hudCache.score !== scoreInt) {
+            hudCache.score = scoreInt;
+            dom.hudScore.textContent = scoreInt.toLocaleString('ko-KR');
+          }
+
+          const liveBest = Math.max(game.bestScore, scoreInt);
+          if (force || hudCache.best !== liveBest) {
+            hudCache.best = liveBest;
+            dom.hudBest.textContent = liveBest.toLocaleString('ko-KR');
+          }
+
+          const timeStr = formatTime(game.elapsed);
+          if (force || hudCache.timeStr !== timeStr) {
+            hudCache.timeStr = timeStr;
+            dom.hudTime.textContent = timeStr;
+          }
+
+          if (force || hudCache.lines !== game.connectedLines) {
+            hudCache.lines = game.connectedLines;
+            let html = '';
+            for (let i = 0; i < LINES_PER_CONSTELLATION; i++) {
+              const filled = i < game.connectedLines;
+              html += `<span class="constellation-socket ${filled ? 'filled' : ''}">${createSocketSVG(filled, game.zodiac.color)}</span>`;
+            }
+            dom.hudSockets.innerHTML = html;
+          }
+
+          if (force || hudCache.shards !== game.shardProgress || hudCache.feverActive !== (game.feverTimer > 0)) {
+            hudCache.shards = game.shardProgress;
+            if (game.feverTimer > 0) {
+              dom.hudShardText.textContent = `${game.zodiac.name} 각성 중`;
+            } else {
+              dom.hudShardText.textContent = `별빛 ${game.shardProgress}/${SHARDS_PER_LINE}`;
+            }
+          }
+
+          // 보호막/콤보 상태 표시 (아이콘 + 텍스트 병행)
+          const shieldReady = game.hasShield;
+          const shieldCd = game.shieldCooldownTimer > 0 ? Math.ceil(game.shieldCooldownTimer) : 0;
+          const comboVal = game.combo >= 3 ? game.combo : 0;
+          const statusKey = `${shieldReady}|${shieldCd}|${comboVal}`;
+          if (force || hudCache.statusKey !== statusKey) {
+            hudCache.statusKey = statusKey;
+            const items = [];
+            if (shieldReady) {
+              items.push(
+                `<span class="hud-status-item" style="color:${game.zodiac.glow}">
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2L4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3z"/></svg>
+                  보호막 활성
+                </span>`
+              );
+            } else if (shieldCd > 0) {
+              items.push(
+                `<span class="hud-status-item" style="color:var(--text-muted)">
+                  보호막 충전 ${shieldCd}초
+                </span>`
+              );
+            }
+            if (comboVal >= 3) {
+              items.push(`<span class="hud-status-item" style="color:#FFE08A">${comboVal} 콤보</span>`);
+            }
+            dom.hudStatusRow.innerHTML = items.join('');
+          }
+
+          // 피버 배너 (DOM transform 직접 갱신 — 레이아웃 리플로우 없음)
+          const feverActive = game.feverTimer > 0;
+          if (force || hudCache.feverActive !== feverActive) {
+            hudCache.feverActive = feverActive;
+            dom.feverBanner.classList.toggle('active', feverActive);
+            dom.feverBanner.setAttribute('aria-hidden', feverActive ? 'false' : 'true');
+          }
+          if (feverActive) {
+            const ratio = Math.max(0, Math.min(1, game.feverTimer / game.feverMaxDuration));
+            dom.feverBarFill.style.transform = `scaleX(${ratio.toFixed(4)})`;
+            const secStr = game.feverTimer.toFixed(1);
+            if (hudCache.feverSecStr !== secStr) {
+              hudCache.feverSecStr = secStr;
+              dom.feverLabel.textContent = `별자리 각성 · 무적 & 점수 2배 (${secStr}초)`;
+            }
+          }
+        }
+
+        /* -------------------------------------------------------------------
+           9. 게임 상태 머신 (title <-> playing <-> paused / gameover)
+           ------------------------------------------------------------------- */
+        function setGameState(nextState) {
+          game.state = nextState;
+          const bodyState = nextState === 'dying' ? 'playing' : nextState;
+          document.body.dataset.state = bodyState;
+          dom.btnPause.classList.toggle('hidden', nextState !== 'playing');
+        }
+
+        /** 프롤로그 챕터 UI 갱신 및 밤하늘 연출 트리거 */
+        function renderIntroChapter(index, withSound) {
+          const safeIdx = Math.max(0, Math.min(STORY_CHAPTERS.length - 1, index));
+          game.introIndex = safeIdx;
+          const ch = STORY_CHAPTERS[safeIdx];
+          const featuredZodiac = getZodiacById(ch.zodiacId);
+
+          document.documentElement.style.setProperty('--accent', featuredZodiac.color);
+          dom.introChapterLabel.textContent = ch.chapterLabel;
+          dom.introHeadline.textContent = ch.headline;
+          dom.introBody.textContent = ch.body;
+          dom.btnIntroNext.textContent = ch.ctaText;
+
+          const dots = dom.introStepDots.querySelectorAll('.intro-step-dot');
+          dots.forEach((dot, idx) => {
+            if (idx === safeIdx) {
+              dot.setAttribute('aria-current', 'step');
+            } else {
+              dot.removeAttribute('aria-current');
+            }
+          });
+
+          // 별자리 각성 파티클 반짝임
+          spawnBurst(
+            viewWidth * 0.5,
+            viewHeight * 0.3,
+            safeIdx === 2 ? 22 : 12,
+            featuredZodiac.color,
+            45,
+            150,
+            'star'
+          );
+
+          if (withSound) {
+            sound.unlock();
+            if (safeIdx === 2) sound.playConstellationLine(4);
+            else sound.playSparkleChime();
+          }
+        }
+
+        function openIntroStory(fromUserGesture) {
+          clearInputs();
+          setGameState('intro');
+          renderIntroChapter(0, Boolean(fromUserGesture));
+        }
+
+        function advanceIntroStory() {
+          sound.unlock();
+          const nextIdx = getNextIntroIndex(game.introIndex);
+          if (nextIdx === null) {
+            sound.playUiTap();
+            setGameState('title');
+            updateHeroPreview();
+            return;
+          }
+          renderIntroChapter(nextIdx, true);
+        }
+
+        function skipIntroStory() {
+          sound.unlock();
+          sound.playUiTap();
+          setGameState('title');
+          updateHeroPreview();
+        }
+
+        function startNewGame(fromUserGesture) {
+          if (document.activeElement && typeof document.activeElement.blur === 'function') {
+            document.activeElement.blur();
+          }
+          clearInputs();
+          if (fromUserGesture !== false) {
+            sound.unlock();
+            sound.playUiTap();
+          }
+
+          const passive = game.zodiac.passive || {};
+          game.score = 0;
+          game.totalShards = 0;
+          game.shardProgress = 0;
+          game.connectedLines = 0;
+          game.feverTimer = 0;
+          game.feverMaxDuration = BASE_FEVER_DURATION + (passive.feverDurationBonus || 0);
+          game.feverCount = 0;
+          game.combo = 0;
+          game.comboTimer = 0;
+          game.elapsed = 0;
+          game.hasShield = Boolean(passive.startShield);
+          game.shieldCooldownTimer = 0;
+          game.invulnTimer = 1.2; // 시작 직후 안전한 여유 시간
+          game.speedBoostTimer = 0;
+          game.hitstopTimer = 0;
+          game.dyingTimer = 0;
+          game.shakeTrauma = 0;
+          game.linePulseTimer = 0;
+          game.lastConnectedEdge = -1;
+          game.starSpawnTimer = 0.15;
+          game.meteorSpawnTimer = 1.5; // 초반 진입 시 여유 있게 운석 출현
+          game.isNewRecord = false;
+
+          game.stars.length = 0;
+          game.meteors.length = 0;
+          game.telegraphs.length = 0;
+
+          // 플레이어 중앙 하단 안전한 열린 공간에 배치
+          game.player.x = viewWidth * 0.5;
+          game.player.y = viewHeight * 0.68;
+          game.player.vx = 0;
+          game.player.vy = 0;
+          game.player.targetX = game.player.x;
+          game.player.targetY = game.player.y;
+          game.player.scaleX = 1;
+          game.player.scaleY = 1;
+          game.player.hitFlash = 0;
+          game.player.trail.length = 0;
+
+          input.pointerActive = false;
+          input.pointerX = game.player.x;
+          input.pointerY = game.player.y;
+
+          // 시작 환영 별빛 3개 미리 배치
+          for (let i = 0; i < 3; i++) {
+            spawnStarlight(
+              viewWidth * (0.34 + i * 0.16),
+              viewHeight * (0.24 + (i % 2) * 0.1),
+              false
+            );
+          }
+
+          setGameState('playing');
+          syncHUD(true);
+          spawnFloatText(
+            game.player.x,
+            game.player.y - 46,
+            `${game.zodiac.name}의 별빛이 깨어납니다`,
+            game.zodiac.glow,
+            15
+          );
+        }
+
+        function togglePause() {
+          if (game.state === 'playing') {
+            clearInputs();
+            setGameState('paused');
+            sound.playUiTap();
+          } else if (game.state === 'paused') {
+            clearInputs();
+            setGameState('playing');
+            sound.playUiTap();
+          }
+        }
+
+        function returnToTitle() {
+          clearInputs();
+          game.stars.length = 0;
+          game.meteors.length = 0;
+          game.telegraphs.length = 0;
+          setGameState('title');
+          updateHeroPreview();
+          sound.playUiTap();
+        }
+
+        function triggerDefeatSequence() {
+          game.state = 'dying';
+          game.dyingTimer = 0.48;
+          game.hitstopTimer = 0.07;
+          game.shakeTrauma = 1.0;
+          game.player.hitFlash = 1.0;
+          sound.playGameOver();
+
+          spawnBurst(game.player.x, game.player.y, 26, game.zodiac.color, 90, 290, 'star');
+          spawnBurst(game.player.x, game.player.y, 16, '#FFFFFF', 60, 210, 'spark');
+          spawnParticle(game.player.x, game.player.y, 0, 0, 0.45, 56, game.zodiac.glow, 'ring');
+        }
+
+        function finalizeGameOver() {
+          clearInputs();
+          const finalScore = Math.round(game.score);
+          const isNew = finalScore > game.bestScore && finalScore > 0;
+          if (isNew) {
+            game.bestScore = finalScore;
+            saveBestScore(finalScore);
+          }
+          game.isNewRecord = isNew;
+
+          // 불변 결과 스냅샷 UI 반영
+          dom.goAvatar.innerHTML = createZodiacCharacterSVG(game.zodiac, 58);
+          dom.goSummary.textContent = `${game.zodiac.name} (${game.zodiac.skillName}) 비행 기록`;
+          dom.goScore.textContent = finalScore.toLocaleString('ko-KR');
+          dom.goShards.textContent = `${game.totalShards}개`;
+          dom.goTime.textContent = formatTime(game.elapsed);
+          dom.goBest.textContent = `${game.bestScore.toLocaleString('ko-KR')}점`;
+          dom.goFevers.textContent = `${game.feverCount}회`;
+          dom.newRecordNotice.classList.toggle('hidden', !isNew);
+          dom.titleBestScore.textContent = `${game.bestScore.toLocaleString('ko-KR')}점`;
+
+          setGameState('gameover');
+        }
+
+        /* -------------------------------------------------------------------
+           10. 엔티티 생성기 (별빛 조각 / 3종 운석 아키타입)
+           ------------------------------------------------------------------- */
+        function spawnStarlight(customX, customY, forceGolden) {
+          const passive = game.zodiac.passive || {};
+          const goldenProb = 0.1 * (passive.goldenChanceMult || 1);
+          const isGolden = typeof forceGolden === 'boolean' ? forceGolden : Math.random() < goldenProb;
+          const margin = 44;
+          const x = typeof customX === 'number' ? customX : margin + Math.random() * Math.max(40, viewWidth - margin * 2);
+          const y = typeof customY === 'number' ? customY : -22;
+
+          game.stars.push({
+            x,
+            y,
+            vx: (Math.random() - 0.5) * 34,
+            vy: 82 + Math.random() * 58 + Math.min(55, game.elapsed * 0.6),
+            r: isGolden ? 14 : 9.5,
+            isGolden,
+            value: isGolden ? 3 : 1,
+            points: isGolden ? 35 : 10,
+            rot: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() < 0.5 ? -1 : 1) * (1.8 + Math.random() * 1.4),
+            pulse: Math.random() * Math.PI * 2,
+            color: isGolden ? '#FFE07A' : game.zodiac.glow,
+          });
+        }
+
+        function createPolygonShape(sides, radius) {
+          const pts = [];
+          for (let i = 0; i < sides; i++) {
+            const ang = (Math.PI * 2 * i) / sides;
+            const jitter = 0.78 + Math.random() * 0.34;
+            pts.push({
+              x: Math.cos(ang) * radius * jitter,
+              y: Math.sin(ang) * radius * jitter,
+            });
+          }
+          return pts;
+        }
+
+        function spawnMeteor(diff) {
+          if (game.meteors.length >= diff.maxMeteors) return;
+
+          const roll = Math.random();
+          // 아키타입 2: 유성 돌진석 (예고선 텔레그래프 후 빠른 직선 돌진)
+          if (diff.allowCometLancer && roll < diff.lancerChance && game.telegraphs.length < 2) {
+            const fromLeft = Math.random() < 0.5;
+            const startX = fromLeft ? -32 : viewWidth + 32;
+            const startY = 80 + Math.random() * Math.max(100, viewHeight * 0.55);
+            const targetX = fromLeft ? viewWidth + 60 : -60;
+            const targetY = startY + (Math.random() - 0.5) * 180;
+            const angle = Math.atan2(targetY - startY, targetX - startX);
+            game.telegraphs.push({
+              x: startX,
+              y: startY,
+              angle,
+              timer: 0.72,
+              maxTimer: 0.72,
+              speed: (360 + Math.random() * 70) * Math.min(1.55, diff.meteorSpeedScale),
+              r: 17,
+            });
+            return;
+          }
+
+          // 아키타입 3: 궤도 파편 (사인파 궤적으로 출렁이며 하강)
+          const isSway = diff.allowSwayingShard && roll < diff.lancerChance + diff.swayChance;
+          const r = isSway ? 15 + Math.random() * 6 : 16 + Math.random() * 12;
+
+          // 초반 5초는 플레이어 정중앙 바로 위를 피해 공정하게 스폰
+          let x = r + 16 + Math.random() * Math.max(40, viewWidth - (r + 16) * 2);
+          if (game.elapsed < 5 && Math.abs(x - game.player.x) < 95) {
+            x = x < viewWidth * 0.5 ? Math.max(r + 20, x - 110) : Math.min(viewWidth - r - 20, x + 110);
+          }
+
+          const baseSpeed = (128 + Math.random() * 68) * diff.meteorSpeedScale;
+          game.meteors.push({
+            type: isSway ? 'sway' : 'drifter',
+            x,
+            y: -r - 16,
+            originX: x,
+            vx: isSway ? 0 : (Math.random() - 0.5) * 58,
+            vy: baseSpeed * (isSway ? 0.92 : 1),
+            r,
+            rot: Math.random() * Math.PI * 2,
+            rotSpeed: (Math.random() < 0.5 ? -1 : 1) * (0.9 + Math.random() * 1.9),
+            swayPhase: Math.random() * Math.PI * 2,
+            swayAmp: isSway ? 48 + Math.random() * 34 : 0,
+            swayFreq: 2.3 + Math.random() * 1.1,
+            nearMissed: false,
+            verts: createPolygonShape(isSway ? 6 : 8, r),
+          });
+        }
+
+        /* -------------------------------------------------------------------
+           11. 시뮬레이션 업데이트 루프 (Clamped dt + Hitstop 지원)
+           ------------------------------------------------------------------- */
+        function updateBackground(dt) {
+          const speedBoost = game.feverTimer > 0 ? 2.4 : 1;
+          for (let i = 0; i < bgStars.length; i++) {
+            const s = bgStars[i];
+            s.y += s.speed * speedBoost * dt;
+            s.phase += s.twinkleSpeed * dt;
+            if (s.y > viewHeight + 6) {
+              s.y = -6;
+              s.x = Math.random() * viewWidth;
+            }
+          }
+
+          // 배경 유성
+          game.shootingStarTimer -= dt;
+          if (game.shootingStarTimer <= 0) {
+            game.shootingStarTimer = 3.2 + Math.random() * 4.8;
+            shootingStars.push({
+              x: Math.random() * viewWidth * 0.8 + viewWidth * 0.1,
+              y: Math.random() * viewHeight * 0.35,
+              vx: -280 - Math.random() * 160,
+              vy: 150 + Math.random() * 90,
+              life: 0.75,
+              maxLife: 0.75,
+            });
+          }
+
+          for (let i = shootingStars.length - 1; i >= 0; i--) {
+            const st = shootingStars[i];
+            st.x += st.vx * dt;
+            st.y += st.vy * dt;
+            st.life -= dt;
+            if (st.life <= 0) shootingStars.splice(i, 1);
+          }
+        }
+
+        function updateParticles(dt) {
+          for (let i = 0; i < MAX_PARTICLES; i++) {
+            const p = particlePool[i];
+            if (!p.active) continue;
+            p.life -= dt;
+            if (p.life <= 0) {
+              p.active = false;
+              continue;
+            }
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.vx *= 0.96;
+            p.vy *= 0.96;
+          }
+
+          for (let i = 0; i < MAX_FLOAT_TEXTS; i++) {
+            const ft = floatTextPool[i];
+            if (!ft.active) continue;
+            ft.life -= dt;
+            if (ft.life <= 0) {
+              ft.active = false;
+              continue;
+            }
+            ft.y += ft.vy * dt;
+            ft.vy *= 0.95;
+          }
+        }
+
+        function updateGameplay(rawDt) {
+          // 카메라 쉐이크 및 히트스톱은 실제 dt로 감소
+          if (game.shakeTrauma > 0) {
+            game.shakeTrauma = Math.max(0, game.shakeTrauma - rawDt * 2.4);
+          }
+          if (game.linePulseTimer > 0) {
+            game.linePulseTimer = Math.max(0, game.linePulseTimer - rawDt);
+          }
+          if (game.player.hitFlash > 0) {
+            game.player.hitFlash = Math.max(0, game.player.hitFlash - rawDt * 5);
+          }
+
+          // 패배 연출 비트 진행
+          if (game.state === 'dying') {
+            if (game.hitstopTimer > 0) {
+              game.hitstopTimer = Math.max(0, game.hitstopTimer - rawDt);
+              return;
+            }
+            game.dyingTimer -= rawDt;
+            if (game.dyingTimer <= 0) {
+              finalizeGameOver();
+            }
+            return;
+          }
+
+          if (game.state !== 'playing') {
+            // 타이틀/일시정지 시 플레이어 부유 애니메이션만 부드럽게 유지
+            game.player.bobPhase += rawDt * 2.4;
+            return;
+          }
+
+          // 히트스톱 중에는 물리 정지
+          if (game.hitstopTimer > 0) {
+            game.hitstopTimer = Math.max(0, game.hitstopTimer - rawDt);
+            return;
+          }
+
+          const dt = rawDt;
+          const passive = game.zodiac.passive || {};
+          game.elapsed += dt;
+
+          // 생존 점수 (초당 2점, 피버 시 2배)
+          game.score += dt * (game.feverTimer > 0 ? 4 : 2);
+
+          if (game.invulnTimer > 0) game.invulnTimer = Math.max(0, game.invulnTimer - dt);
+          if (game.speedBoostTimer > 0) game.speedBoostTimer = Math.max(0, game.speedBoostTimer - dt);
+
+          // 콤보 타이머
+          if (game.combo > 0) {
+            game.comboTimer -= dt;
+            if (game.comboTimer <= 0) {
+              game.combo = 0;
+            }
+          }
+
+          // 사자자리 보호막 쿨다운 충전
+          if (!game.hasShield && game.shieldCooldownTimer > 0) {
+            game.shieldCooldownTimer -= dt;
+            if (game.shieldCooldownTimer <= 0) {
+              game.shieldCooldownTimer = 0;
+              game.hasShield = true;
+              sound.playSparkleChime();
+              spawnFloatText(game.player.x, game.player.y - 28, '태양 보호막 충전!', game.zodiac.glow, 14);
+              spawnParticle(game.player.x, game.player.y, 0, 0, 0.4, 42, game.zodiac.color, 'ring');
+            }
+          }
+
+          // 피버 타이머 감소 및 종료 처리
+          if (game.feverTimer > 0) {
+            game.feverTimer -= dt;
+            if (game.feverTimer <= 0) {
+              game.feverTimer = 0;
+              game.connectedLines = 0;
+              game.shardProgress = 0;
+              game.invulnTimer = Math.max(game.invulnTimer, 1.3); // 피버 종료 직후 안전 시간
+              if (passive.regenShieldOnFeverEnd && !game.hasShield) {
+                game.hasShield = true;
+                sound.playSparkleChime();
+                spawnFloatText(game.player.x, game.player.y - 30, '달빛 수호막 재생!', game.zodiac.glow, 14);
+              }
+            }
+          }
+
+          // 플레이어 이동 처리 (키보드 + 마우스/터치 통합)
+          const p = game.player;
+          p.bobPhase += dt * 4.5;
+          const speedMult = (passive.speedMult || 1) * (game.feverTimer > 0 ? 1.18 : 1) * (game.speedBoostTimer > 0 ? 1.25 : 1);
+
+          let kx = 0;
+          let ky = 0;
+          if (input.keys.has('ArrowLeft') || input.keys.has('KeyA')) kx -= 1;
+          if (input.keys.has('ArrowRight') || input.keys.has('KeyD')) kx += 1;
+          if (input.keys.has('ArrowUp') || input.keys.has('KeyW')) ky -= 1;
+          if (input.keys.has('ArrowDown') || input.keys.has('KeyS')) ky += 1;
+
+          const prevX = p.x;
+          const prevY = p.y;
+
+          if (kx !== 0 || ky !== 0) {
+            input.pointerActive = false;
+            const len = Math.hypot(kx, ky) || 1;
+            const moveSpeed = 430 * speedMult;
+            p.x += (kx / len) * moveSpeed * dt;
+            p.y += (ky / len) * moveSpeed * dt;
+            p.targetX = p.x;
+            p.targetY = p.y;
+          } else if (input.pointerActive || input.touchDragging) {
+            // 부드러운 지수 감쇠 추적으로 한 손 조작감 극대화
+            const followRate = 1 - Math.exp(-15 * speedMult * dt);
+            p.x += (input.pointerX - p.x) * followRate;
+            p.y += (input.pointerY - p.y) * followRate;
+          }
+
+          const margin = 24;
+          p.x = Math.max(margin, Math.min(viewWidth - margin, p.x));
+          p.y = Math.max(margin, Math.min(viewHeight - margin, p.y));
+          p.vx = (p.x - prevX) / Math.max(0.001, dt);
+          p.vy = (p.y - prevY) / Math.max(0.001, dt);
+
+          // 스쿼시 & 스트레치 원복
+          p.scaleX += (1 - p.scaleX) * Math.min(1, dt * 12);
+          p.scaleY += (1 - p.scaleY) * Math.min(1, dt * 12);
+
+          // 별빛 궤적 기록
+          p.trail.unshift({ x: p.x, y: p.y, alpha: 0.75 });
+          if (p.trail.length > 14) p.trail.pop();
+          for (let i = 0; i < p.trail.length; i++) {
+            p.trail[i].alpha *= 0.87;
+          }
+
+          // 난이도 및 스폰 주기 계산
+          const diff = computeDifficulty(game.elapsed);
+
+          game.starSpawnTimer -= dt;
+          if (game.starSpawnTimer <= 0) {
+            game.starSpawnTimer = diff.starInterval * (game.feverTimer > 0 ? 0.62 : 1);
+            spawnStarlight();
+            // 간헐적 별빛 무리 출현
+            if (Math.random() < 0.24) {
+              const bx = 60 + Math.random() * Math.max(40, viewWidth - 120);
+              spawnStarlight(bx - 28, -30, false);
+              spawnStarlight(bx + 28, -50, false);
+            }
+          }
+
+          game.meteorSpawnTimer -= dt;
+          if (game.meteorSpawnTimer <= 0) {
+            game.meteorSpawnTimer = diff.meteorInterval;
+            spawnMeteor(diff);
+          }
+
+          // 예고선 텔레그래프 업데이트 -> 유성 돌진석 발사
+          for (let i = game.telegraphs.length - 1; i >= 0; i--) {
+            const tg = game.telegraphs[i];
+            tg.timer -= dt;
+            if (tg.timer <= 0) {
+              game.meteors.push({
+                type: 'lancer',
+                x: tg.x,
+                y: tg.y,
+                originX: tg.x,
+                vx: Math.cos(tg.angle) * tg.speed,
+                vy: Math.sin(tg.angle) * tg.speed,
+                r: tg.r,
+                rot: tg.angle,
+                rotSpeed: 0,
+                swayPhase: 0,
+                swayAmp: 0,
+                swayFreq: 0,
+                nearMissed: false,
+                verts: createPolygonShape(5, tg.r),
+              });
+              game.telegraphs.splice(i, 1);
+            }
+          }
+
+          // 별빛 조각 이동, 자석 흡수 및 수집 판정
+          const magnetRadius = BASE_MAGNET_RADIUS * (passive.magnetMult || 1) * (game.feverTimer > 0 ? 1.85 : 1);
+          const pickupRadius = 24;
+
+          for (let i = game.stars.length - 1; i >= 0; i--) {
+            const st = game.stars[i];
+            st.rot += st.rotSpeed * dt;
+            st.pulse += dt * 5;
+
+            const dx = p.x - st.x;
+            const dy = p.y - st.y;
+            const distSq = dx * dx + dy * dy;
+
+            if (distSq < magnetRadius * magnetRadius && distSq > 1) {
+              const dist = Math.sqrt(distSq);
+              const pull = (1 - dist / magnetRadius) * 580 + 180;
+              st.x += (dx / dist) * pull * dt;
+              st.y += (dy / dist) * pull * dt;
+            } else {
+              st.x += st.vx * dt;
+              st.y += st.vy * dt;
+            }
+
+            if (circlesIntersect(p.x, p.y, pickupRadius, st.x, st.y, st.r)) {
+              // 처녀자리 패시브: 25% 확률로 별빛 조각 1개 추가 판정
+              const bonusShard = passive.bonusShardChance && Math.random() < passive.bonusShardChance ? 1 : 0;
+              const shardAmount = st.value + bonusShard;
+
+              const result = applyStarlightPickup(
+                {
+                  score: game.score,
+                  totalShards: game.totalShards,
+                  shardProgress: game.shardProgress,
+                  connectedLines: game.connectedLines,
+                  feverTimer: game.feverTimer,
+                  feverMaxDuration: game.feverMaxDuration,
+                  feverCount: game.feverCount,
+                  combo: game.combo,
+                },
+                game.zodiac,
+                shardAmount,
+                st.points
+              );
+
+              game.score = result.score;
+              game.totalShards = result.totalShards;
+              game.shardProgress = result.shardProgress;
+              game.connectedLines = result.connectedLines;
+              game.feverTimer = result.feverTimer;
+              game.feverMaxDuration = result.feverMaxDuration;
+              game.feverCount = result.feverCount;
+              game.combo = result.combo;
+              game.comboTimer = 2.6 + (passive.comboWindowBonus || 0);
+
+              // 캐릭터 경쾌한 스쿼시 피드백
+              p.scaleX = 1.18;
+              p.scaleY = 0.86;
+
+              sound.playStarPickup(game.combo, st.isGolden);
+              spawnBurst(st.x, st.y, st.isGolden ? 10 : 5, st.color, 55, 165, 'star');
+              spawnFloatText(
+                st.x,
+                st.y - 10,
+                `+${result.gainedPoints}${bonusShard ? ' ★' : ''}`,
+                st.isGolden ? '#FFE08A' : '#FFFFFF',
+                st.isGolden ? 16 : 13
+              );
+
+              if (result.feverTriggered) {
+                game.linePulseTimer = 1.0;
+                game.lastConnectedEdge = LINES_PER_CONSTELLATION - 1;
+                game.shakeTrauma = 0.45;
+                sound.playFeverAwaken();
+                spawnBurst(viewWidth * 0.5, viewHeight * 0.46, 28, game.zodiac.color, 110, 320, 'star');
+                spawnParticle(p.x, p.y, 0, 0, 0.55, 90, '#FFE08A', 'ring');
+                spawnFloatText(p.x, p.y - 36, `${game.zodiac.name} 각성! 점수 2배`, '#FFE08A', 18);
+              } else if (result.linesAdded > 0) {
+                game.linePulseTimer = 0.8;
+                game.lastConnectedEdge = game.connectedLines - 1;
+                sound.playConstellationLine(game.connectedLines);
+                spawnFloatText(
+                  p.x,
+                  p.y - 32,
+                  `별자리 선 연결 ${game.connectedLines}/${LINES_PER_CONSTELLATION}`,
+                  game.zodiac.glow,
+                  15
+                );
+              }
+
+              game.stars.splice(i, 1);
+              continue;
+            }
+
+            if (st.y > viewHeight + 40 || st.x < -50 || st.x > viewWidth + 50) {
+              game.stars.splice(i, 1);
+            }
+          }
+
+          // 운석 이동 및 충돌 판정
+          const playerHitbox = BASE_PLAYER_HITBOX * (passive.hitboxScale || 1);
+
+          for (let i = game.meteors.length - 1; i >= 0; i--) {
+            const m = game.meteors[i];
+            m.rot += m.rotSpeed * dt;
+            if (m.type === 'sway') {
+              m.swayPhase += m.swayFreq * dt;
+              m.x = m.originX + Math.sin(m.swayPhase) * m.swayAmp;
+              m.y += m.vy * dt;
+            } else {
+              m.x += m.vx * dt;
+              m.y += m.vy * dt;
+            }
+
+            // 물고기자리 니어미스(근접 회피) 보너스 판정
+            if (passive.nearMissBonus && !m.nearMissed && game.feverTimer <= 0) {
+              const nearRadius = playerHitbox + m.r + 24;
+              if (
+                circlesIntersect(p.x, p.y, nearRadius, m.x, m.y, 0) &&
+                !circlesIntersect(p.x, p.y, playerHitbox, m.x, m.y, m.r * 0.85)
+              ) {
+                m.nearMissed = true;
+                game.score += passive.nearMissBonus;
+                game.speedBoostTimer = 0.9;
+                sound.playSparkleChime();
+                spawnFloatText(p.x, p.y - 26, `은하 유영 +${passive.nearMissBonus}`, game.zodiac.glow, 13);
+              }
+            }
+
+            // 실제 충돌 판정 (공정한 히트박스: 운석 반지름의 84%)
+            if (circlesIntersect(p.x, p.y, playerHitbox, m.x, m.y, m.r * 0.84)) {
+              const col = resolveMeteorCollision(
+                {
+                  feverTimer: game.feverTimer,
+                  invulnTimer: game.invulnTimer,
+                  hasShield: game.hasShield,
+                  shieldCooldownTimer: game.shieldCooldownTimer,
+                },
+                game.zodiac
+              );
+
+              if (col.outcome === 'fever_smash') {
+                game.score += col.bonusScore;
+                game.hitstopTimer = 0.032;
+                game.shakeTrauma = Math.min(0.65, game.shakeTrauma + 0.35);
+                sound.playMeteorSmash(false);
+                spawnBurst(m.x, m.y, 16, game.zodiac.color, 80, 240, 'star');
+                spawnFloatText(m.x, m.y - 12, `운석 파괴 +${col.bonusScore}`, '#FFE08A', 15);
+                game.meteors.splice(i, 1);
+                continue;
+              } else if (col.outcome === 'shield_break') {
+                game.score += col.bonusScore;
+                game.hasShield = col.shieldRemaining;
+                game.shieldCooldownTimer = col.shieldCooldown;
+                game.invulnTimer = 1.25;
+                game.hitstopTimer = 0.055;
+                game.shakeTrauma = 0.7;
+                p.hitFlash = 0.8;
+                sound.playMeteorSmash(true);
+                spawnBurst(m.x, m.y, 18, game.zodiac.glow, 90, 260, 'star');
+                spawnParticle(p.x, p.y, 0, 0, 0.42, 62, game.zodiac.color, 'ring');
+                spawnFloatText(p.x, p.y - 30, '보호막 발동!', game.zodiac.glow, 16);
+                game.meteors.splice(i, 1);
+                continue;
+              } else if (col.outcome === 'gameover') {
+                game.meteors.splice(i, 1);
+                triggerDefeatSequence();
+                return;
+              }
+            }
+
+            if (m.y > viewHeight + 70 || m.y < -120 || m.x < -120 || m.x > viewWidth + 120) {
+              game.meteors.splice(i, 1);
+            }
+          }
+
+          syncHUD(false);
+        }
+
+        /* -------------------------------------------------------------------
+           12. Canvas2D 렌더링 (배경, 별자리 연결, 엔티티, 캐릭터, 파티클)
+           ------------------------------------------------------------------- */
+        function drawFourPointStar(x, y, outerR, innerR, rot) {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(rot);
+          ctx.beginPath();
+          for (let i = 0; i < 8; i++) {
+            const r = i % 2 === 0 ? outerR : innerR;
+            const a = (Math.PI * i) / 4;
+            const px = Math.cos(a) * r;
+            const py = Math.sin(a) * r;
+            if (i === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.fill();
+          ctx.restore();
+        }
+
+        /** 밤하늘 배경 중앙에 선택한 별자리 선 연결 시각화 */
+        function renderBackgroundConstellation(timeSec) {
+          const isIntro = game.state === 'intro';
+          const isTitle = game.state === 'title';
+          const introChapter = isIntro ? STORY_CHAPTERS[game.introIndex] || STORY_CHAPTERS[0] : null;
+          const z = isIntro ? getZodiacById(introChapter.zodiacId) : game.zodiac;
+          const isFever = game.feverTimer > 0;
+          const size = Math.min(viewWidth, viewHeight) * (isIntro ? 0.44 : isTitle ? 0.56 : 0.62);
+          const ox = (viewWidth - size) * 0.5;
+          const oy = isIntro ? Math.max(46, viewHeight * 0.08) : (viewHeight - size) * 0.48;
+
+          const pts = z.stars.map((s) => ({
+            x: ox + s.x * size,
+            y: oy + s.y * size,
+          }));
+
+          // 프롤로그에서는 챕터 진행에 따라 별자리 선이 순차 점등 (1 -> 3 -> 5)
+          const activeLines = isIntro
+            ? introChapter.litLines
+            : isTitle
+              ? z.edges.length
+              : isFever
+                ? z.edges.length
+                : game.connectedLines;
+
+          ctx.save();
+
+          // 미연결 가이드 점선 (프롤로그 및 플레이 중)
+          if (!isTitle) {
+            ctx.strokeStyle = isIntro ? 'rgba(204, 218, 255, 0.28)' : 'rgba(188, 206, 255, 0.22)';
+            ctx.lineWidth = 1.6;
+            ctx.setLineDash([5, 7]);
+            ctx.beginPath();
+            for (let i = activeLines; i < z.edges.length; i++) {
+              const [a, b] = z.edges[i];
+              ctx.moveTo(pts[a].x, pts[a].y);
+              ctx.lineTo(pts[b].x, pts[b].y);
+            }
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // 연결 완료된 별자리 빛의 선
+          if (activeLines > 0) {
+            const pulse = isFever
+              ? 0.62 + Math.sin(timeSec * 8) * 0.2
+              : isIntro
+                ? 0.68 + Math.sin(timeSec * 2.6) * 0.14
+                : isTitle
+                  ? 0.24
+                  : 0.48;
+            ctx.strokeStyle = isFever ? '#FFE08A' : z.color;
+            ctx.lineCap = 'round';
+
+            // 외곽 부드러운 광채
+            ctx.globalAlpha = pulse * 0.45;
+            ctx.lineWidth = isFever ? 9 : 6;
+            ctx.beginPath();
+            for (let i = 0; i < activeLines; i++) {
+              const [a, b] = z.edges[i];
+              ctx.moveTo(pts[a].x, pts[a].y);
+              ctx.lineTo(pts[b].x, pts[b].y);
+            }
+            ctx.stroke();
+
+            // 중심 선명한 광선
+            ctx.globalAlpha = pulse;
+            ctx.lineWidth = isFever ? 3 : 2.2;
+            ctx.stroke();
+
+            // 방금 연결된 선 강조 펄스
+            if (game.linePulseTimer > 0 && game.lastConnectedEdge >= 0 && game.lastConnectedEdge < z.edges.length) {
+              const [a, b] = z.edges[game.lastConnectedEdge];
+              ctx.globalAlpha = game.linePulseTimer;
+              ctx.strokeStyle = '#FFFFFF';
+              ctx.lineWidth = 4 + game.linePulseTimer * 6;
+              ctx.beginPath();
+              ctx.moveTo(pts[a].x, pts[a].y);
+              ctx.lineTo(pts[b].x, pts[b].y);
+              ctx.stroke();
+            }
+          }
+
+          // 별자리 별 노드
+          const litNodes = new Set();
+          for (let i = 0; i < activeLines; i++) {
+            litNodes.add(z.edges[i][0]);
+            litNodes.add(z.edges[i][1]);
+          }
+
+          for (let i = 0; i < pts.length; i++) {
+            const pt = pts[i];
+            const isLit = litNodes.has(i);
+            const tw = 0.78 + Math.sin(timeSec * 3.2 + i * 1.4) * 0.22;
+            if (isLit) {
+              ctx.globalAlpha = (isTitle ? 0.4 : isFever ? 0.92 : 0.72) * tw;
+              ctx.fillStyle = isFever ? '#FFF2B8' : z.glow;
+              drawFourPointStar(pt.x, pt.y, isFever ? 11 : 8, isFever ? 3.5 : 2.6, timeSec * 0.5 + i);
+            } else {
+              ctx.globalAlpha = 0.42 * tw;
+              ctx.fillStyle = '#C7D6FA';
+              ctx.beginPath();
+              ctx.arc(pt.x, pt.y, 3.6, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+
+          ctx.restore();
+        }
+
+        /** 플레이어 별자리 수호령 캐릭터 Canvas2D 렌더링 */
+        function renderPlayerCharacter(x, y, timeSec) {
+          const z = game.zodiac;
+          const p = game.player;
+          const isFever = game.feverTimer > 0;
+          const blinkHide = game.invulnTimer > 0 && !isFever && Math.floor(timeSec * 16) % 2 === 0;
+          if (blinkHide) return;
+
+          // 별빛 꼬리 잔상
+          if (game.state === 'playing') {
+            for (let i = p.trail.length - 1; i >= 1; i--) {
+              const tr = p.trail[i];
+              const ratio = 1 - i / p.trail.length;
+              ctx.save();
+              ctx.globalAlpha = tr.alpha * (isFever ? 0.55 : 0.34);
+              ctx.fillStyle = isFever ? '#FFE08A' : z.color;
+              ctx.beginPath();
+              ctx.arc(tr.x, tr.y, 13 * ratio, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
+
+          ctx.save();
+          const bobY = Math.sin(p.bobPhase) * 2.6;
+          ctx.translate(x, y + bobY);
+          ctx.scale(p.scaleX, p.scaleY);
+
+          // 자석 범위 은은한 링 (물병자리 또는 피버 중)
+          if (game.state === 'playing' && ((z.passive && z.passive.magnetMult) || isFever)) {
+            const magR = BASE_MAGNET_RADIUS * ((z.passive && z.passive.magnetMult) || 1) * (isFever ? 1.35 : 1);
+            ctx.save();
+            ctx.globalAlpha = isFever ? 0.22 : 0.11;
+            ctx.strokeStyle = isFever ? '#FFE08A' : z.color;
+            ctx.lineWidth = 1.5;
+            ctx.setLineDash([6, 8]);
+            ctx.beginPath();
+            ctx.arc(0, 0, Math.min(magR, 165), 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 반짝이는 파스텔 후광
+          const haloR = isFever ? 38 + Math.sin(timeSec * 14) * 3 : 29 + Math.sin(timeSec * 4) * 2;
+          const haloGrad = ctx.createRadialGradient(0, 0, 8, 0, 0, haloR);
+          haloGrad.addColorStop(0, isFever ? 'rgba(255, 224, 138, 0.55)' : z.color + '66');
+          haloGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+          ctx.fillStyle = haloGrad;
+          ctx.beginPath();
+          ctx.arc(0, 0, haloR, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 회전하는 점선 별빛 오라 링
+          ctx.save();
+          ctx.rotate(timeSec * (isFever ? 2.6 : 0.9));
+          ctx.strokeStyle = isFever ? '#FFF2B8' : z.glow;
+          ctx.globalAlpha = isFever ? 0.9 : 0.62;
+          ctx.lineWidth = isFever ? 2.2 : 1.4;
+          ctx.setLineDash([4, 6]);
+          ctx.beginPath();
+          ctx.arc(0, 0, isFever ? 27 : 22, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+
+          // 보호막 활성 시 선명한 방어막 링
+          if (game.hasShield && game.state === 'playing') {
+            ctx.save();
+            ctx.strokeStyle = z.glow;
+            ctx.lineWidth = 2.4;
+            ctx.globalAlpha = 0.85;
+            ctx.beginPath();
+            ctx.arc(0, 0, 26, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 별자리별 심볼 머리 장식
+          ctx.save();
+          ctx.strokeStyle = z.glow;
+          ctx.fillStyle = z.glow;
+          ctx.lineWidth = 2.6;
+          ctx.lineCap = 'round';
+          if (z.crestType === 'crown') {
+            ctx.beginPath();
+            ctx.moveTo(-9, -14);
+            ctx.lineTo(-7, -23);
+            ctx.lineTo(0, -18);
+            ctx.lineTo(7, -23);
+            ctx.lineTo(9, -14);
+            ctx.closePath();
+            ctx.fill();
+          } else if (z.crestType === 'horns' || z.crestType === 'bull') {
+            ctx.beginPath();
+            ctx.moveTo(-10, -11);
+            ctx.quadraticCurveTo(-18, -22, -8, -21);
+            ctx.moveTo(10, -11);
+            ctx.quadraticCurveTo(18, -22, 8, -21);
+            ctx.stroke();
+          } else if (z.crestType === 'halo') {
+            ctx.beginPath();
+            ctx.ellipse(0, -22, 11, 3.2, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          } else if (z.crestType === 'twinStars') {
+            drawFourPointStar(-9, -20, 4.5, 1.8, timeSec);
+            drawFourPointStar(9, -20, 4.5, 1.8, -timeSec);
+          } else {
+            drawFourPointStar(0, -21, 5.5, 2.2, timeSec * 1.2);
+          }
+          ctx.restore();
+
+          // 메인 수호령 몸체
+          ctx.beginPath();
+          ctx.arc(0, 0, 17, 0, Math.PI * 2);
+          ctx.fillStyle = p.hitFlash > 0.2 ? '#FFFFFF' : isFever ? '#FFE394' : z.color;
+          ctx.fill();
+          ctx.lineWidth = 2.2;
+          ctx.strokeStyle = '#0D132B';
+          ctx.stroke();
+
+          // 상단 광택 하이라이트
+          ctx.save();
+          ctx.translate(-5.5, -6.5);
+          ctx.rotate(-0.35);
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.48)';
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 5.2, 2.8, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+
+          // 이동 방향을 바라보는 귀여운 눈
+          const lookX = Math.max(-2.6, Math.min(2.6, p.vx * 0.008));
+          const lookY = Math.max(-2.0, Math.min(2.0, p.vy * 0.008));
+          ctx.fillStyle = '#10162E';
+          ctx.beginPath();
+          ctx.arc(-5.4 + lookX, -1 + lookY, 2.2, 0, Math.PI * 2);
+          ctx.arc(5.4 + lookX, -1 + lookY, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 눈 반짝임
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(-4.7 + lookX, -1.7 + lookY, 0.75, 0, Math.PI * 2);
+          ctx.arc(6.1 + lookX, -1.7 + lookY, 0.75, 0, Math.PI * 2);
+          ctx.fill();
+
+          // 볼터치
+          ctx.fillStyle = z.accent;
+          ctx.globalAlpha = 0.52;
+          ctx.beginPath();
+          ctx.ellipse(-9 + lookX * 0.5, 2.5 + lookY * 0.5, 2.4, 1.3, 0, 0, Math.PI * 2);
+          ctx.ellipse(9 + lookX * 0.5, 2.5 + lookY * 0.5, 2.4, 1.3, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+
+          // 별자리 벡터 심볼 표시 (이모지 대신 선명한 Path2D 드로잉)
+          const glyphPath = canvasGlyphPaths[z.id];
+          if (glyphPath) {
+            ctx.save();
+            ctx.translate(-5.8, 3.2);
+            ctx.scale(0.48, 0.48);
+            ctx.strokeStyle = '#10162E';
+            ctx.lineWidth = 2.8;
+            ctx.lineCap = 'round';
+            ctx.lineJoin = 'round';
+            ctx.stroke(glyphPath);
+            ctx.restore();
+          }
+
+          ctx.restore();
+        }
+
+        function renderScene(timeSec) {
+          // 1. 캐시된 깊은 밤하늘 배경
+          ctx.drawImage(skyCacheCanvas, 0, 0, viewWidth, viewHeight);
+
+          // 피버 모드 시 몽환적인 황금-파스텔 오로라 오버레이
+          if (game.feverTimer > 0) {
+            const feverAlpha = 0.14 + Math.sin(timeSec * 6) * 0.04;
+            const fg = ctx.createRadialGradient(
+              viewWidth * 0.5,
+              viewHeight * 0.45,
+              20,
+              viewWidth * 0.5,
+              viewHeight * 0.45,
+              Math.max(viewWidth, viewHeight) * 0.65
+            );
+            fg.addColorStop(0, game.zodiac.color + '33');
+            fg.addColorStop(1, 'rgba(255, 210, 120, 0)');
+            ctx.save();
+            ctx.globalAlpha = feverAlpha * 4;
+            ctx.fillStyle = fg;
+            ctx.fillRect(0, 0, viewWidth, viewHeight);
+            ctx.restore();
+          }
+
+          // 카메라 쉐이크 적용
+          ctx.save();
+          if (game.shakeTrauma > 0) {
+            const mag = game.shakeTrauma * game.shakeTrauma * 11;
+            ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
+          }
+
+          // 2. 반짝이는 배경 별 & 유성
+          for (let i = 0; i < bgStars.length; i++) {
+            const s = bgStars[i];
+            const alpha = 0.35 + (Math.sin(s.phase) * 0.5 + 0.5) * 0.65;
+            ctx.globalAlpha = alpha;
+            ctx.fillStyle = s.color;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          ctx.globalAlpha = 1;
+
+          for (let i = 0; i < shootingStars.length; i++) {
+            const st = shootingStars[i];
+            const ratio = st.life / st.maxLife;
+            ctx.save();
+            ctx.globalAlpha = ratio * 0.7;
+            ctx.strokeStyle = '#E6F0FF';
+            ctx.lineWidth = 1.6;
+            ctx.beginPath();
+            ctx.moveTo(st.x, st.y);
+            ctx.lineTo(st.x - st.vx * 0.14, st.y - st.vy * 0.14);
+            ctx.stroke();
+            ctx.restore();
+          }
+
+          // 3. 배경 별자리 선 연결 시각화
+          renderBackgroundConstellation(timeSec);
+
+          // 4. 유성 돌진석 예고선(텔레그래프) 렌더링
+          for (let i = 0; i < game.telegraphs.length; i++) {
+            const tg = game.telegraphs[i];
+            const progress = 1 - tg.timer / tg.maxTimer;
+            const blink = 0.45 + Math.sin(timeSec * 28) * 0.35;
+            const endX = tg.x + Math.cos(tg.angle) * (viewWidth + 200);
+            const endY = tg.y + Math.sin(tg.angle) * (viewWidth + 200);
+            ctx.save();
+            ctx.strokeStyle = '#FF7B93';
+            ctx.globalAlpha = blink * (0.35 + progress * 0.5);
+            ctx.lineWidth = 2 + progress * 2;
+            ctx.setLineDash([10, 8]);
+            ctx.beginPath();
+            ctx.moveTo(tg.x, tg.y);
+            ctx.lineTo(endX, endY);
+            ctx.stroke();
+
+            // 화면 가장자리 경고 마커
+            const edgeX = Math.max(24, Math.min(viewWidth - 24, tg.x));
+            const edgeY = Math.max(24, Math.min(viewHeight - 24, tg.y));
+            ctx.setLineDash([]);
+            ctx.fillStyle = '#FF7B93';
+            ctx.globalAlpha = 0.9;
+            ctx.beginPath();
+            ctx.arc(edgeX, edgeY, 7 + progress * 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+
+          // 5. 별빛 조각 렌더링 (오프스크린 글로우 스프라이트로 60fps 최적화)
+          for (let i = 0; i < game.stars.length; i++) {
+            const st = game.stars[i];
+            const glowR = st.r * (st.isGolden ? 2.5 : 2.1) + Math.sin(st.pulse) * 2;
+            const sprite = st.isGolden ? glowSpriteGold : glowSpriteWhite;
+            ctx.drawImage(sprite, st.x - glowR, st.y - glowR, glowR * 2, glowR * 2);
+
+            ctx.fillStyle = st.isGolden ? '#FFF3B0' : '#FFFFFF';
+            drawFourPointStar(st.x, st.y, st.r, st.r * 0.36, st.rot);
+
+            if (st.isGolden) {
+              ctx.fillStyle = '#FFD166';
+              drawFourPointStar(st.x, st.y, st.r * 0.72, st.r * 0.25, st.rot + Math.PI / 4);
+            }
+          }
+
+          // 6. 어두운 운석 렌더링 (3종 아키타입별 실루엣 & 색 구분)
+          for (let i = 0; i < game.meteors.length; i++) {
+            const m = game.meteors[i];
+            ctx.save();
+            ctx.translate(m.x, m.y);
+
+            // 유성 돌진석 불꽃 꼬리
+            if (m.type === 'lancer') {
+              ctx.save();
+              ctx.rotate(m.rot);
+              const tail = ctx.createLinearGradient(0, 0, -54, 0);
+              tail.addColorStop(0, 'rgba(255, 108, 145, 0.7)');
+              tail.addColorStop(1, 'rgba(255, 108, 145, 0)');
+              ctx.fillStyle = tail;
+              ctx.beginPath();
+              ctx.moveTo(4, -m.r * 0.65);
+              ctx.lineTo(-54, 0);
+              ctx.lineTo(4, m.r * 0.65);
+              ctx.closePath();
+              ctx.fill();
+              ctx.restore();
+            }
+
+            ctx.rotate(m.rot);
+            ctx.beginPath();
+            for (let v = 0; v < m.verts.length; v++) {
+              const pt = m.verts[v];
+              if (v === 0) ctx.moveTo(pt.x, pt.y);
+              else ctx.lineTo(pt.x, pt.y);
+            }
+            ctx.closePath();
+
+            if (m.type === 'lancer') {
+              ctx.fillStyle = '#3B1E38';
+              ctx.strokeStyle = '#FF7B93';
+            } else if (m.type === 'sway') {
+              ctx.fillStyle = '#2A224B';
+              ctx.strokeStyle = '#B894FF';
+            } else {
+              ctx.fillStyle = '#212742';
+              ctx.strokeStyle = '#6D7AA8';
+            }
+            ctx.fill();
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // 내부 균열/크레이터 디테일
+            ctx.fillStyle = m.type === 'lancer' ? '#FF8FA6' : m.type === 'sway' ? '#9C7AE8' : '#3C466D';
+            ctx.globalAlpha = 0.65;
+            ctx.beginPath();
+            ctx.arc(-m.r * 0.25, -m.r * 0.18, m.r * 0.22, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.arc(m.r * 0.28, m.r * 0.22, m.r * 0.14, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+          }
+
+          // 7. 플레이어 캐릭터 (플레이/일시정지 시)
+          if (game.state === 'playing' || game.state === 'paused') {
+            renderPlayerCharacter(game.player.x, game.player.y, timeSec);
+          }
+
+          // 8. 풀링 파티클 렌더링
+          for (let i = 0; i < MAX_PARTICLES; i++) {
+            const p = particlePool[i];
+            if (!p.active) continue;
+            const ratio = Math.max(0, p.life / p.maxLife);
+            ctx.save();
+            ctx.globalAlpha = ratio;
+            if (p.kind === 'ring') {
+              ctx.strokeStyle = p.color;
+              ctx.lineWidth = 2.5 * ratio;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.size * (1.25 - ratio * 0.8), 0, Math.PI * 2);
+              ctx.stroke();
+            } else if (p.kind === 'star') {
+              ctx.fillStyle = p.color;
+              drawFourPointStar(p.x, p.y, p.size * (0.5 + ratio * 0.7), p.size * 0.28, p.life * 6);
+            } else {
+              ctx.fillStyle = p.color;
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, p.size * ratio, 0, Math.PI * 2);
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+
+          // 9. 플로팅 점수/안내 텍스트
+          ctx.save();
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          for (let i = 0; i < MAX_FLOAT_TEXTS; i++) {
+            const ft = floatTextPool[i];
+            if (!ft.active) continue;
+            const ratio = Math.max(0, ft.life / ft.maxLife);
+            ctx.globalAlpha = Math.min(1, ratio * 1.3);
+            ctx.font = `800 ${ft.size}px "Apple SD Gothic Neo", "Malgun Gothic", sans-serif`;
+            ctx.lineWidth = 3.5;
+            ctx.strokeStyle = 'rgba(7, 10, 26, 0.85)';
+            ctx.strokeText(ft.text, ft.x, ft.y);
+            ctx.fillStyle = ft.color;
+            ctx.fillText(ft.text, ft.x, ft.y);
+          }
+          ctx.restore();
+
+          ctx.restore(); // 카메라 쉐이크 종료
+        }
+
+        /* -------------------------------------------------------------------
+           13. 메인 60fps requestAnimationFrame 루프
+           ------------------------------------------------------------------- */
+        let lastFrameTime = performance.now();
+
+        function mainLoop(now) {
+          const rawDt = Math.min((now - lastFrameTime) / 1000, 0.05);
+          lastFrameTime = now;
+          const timeSec = now / 1000;
+
+          if (game.state !== 'paused') {
+            updateBackground(rawDt);
+            updateParticles(rawDt);
+          }
+          updateGameplay(rawDt);
+          renderScene(timeSec);
+
+          requestAnimationFrame(mainLoop);
+        }
+
+        /* -------------------------------------------------------------------
+           14. 이벤트 리스너 바인딩 (마우스, 터치 드래그, 키보드, 버튼, 리사이즈)
+           ------------------------------------------------------------------- */
+        function bindEvents() {
+          window.addEventListener('resize', resizeCanvas);
+          window.addEventListener('blur', clearInputs);
+          document.addEventListener('visibilitychange', () => {
+            if (document.hidden) clearInputs();
+          });
+
+          // 첫 사용자 제스처 시 Web Audio 컨텍스트 활성화
+          const unlockAudioOnce = () => {
+            sound.unlock();
+          };
+          window.addEventListener('pointerdown', unlockAudioOnce, { once: true });
+          window.addEventListener('keydown', unlockAudioOnce, { once: true });
+
+          // 마우스 커서 추적 (PC 한 손 조작 — 초기 (0,0) 합성 이벤트 무시)
+          window.addEventListener('mousemove', (e) => {
+            if (game.state !== 'playing') return;
+            if (e.clientX <= 2 && e.clientY <= 2 && e.movementX === 0 && e.movementY === 0) return;
+            const pt = screenToWorld(e.clientX, e.clientY);
+            input.pointerX = pt.x;
+            input.pointerY = pt.y;
+            input.pointerActive = true;
+          });
+
+          // 모바일 터치 드래그 조작 (손가락에 가리지 않도록 살짝 위로 오프셋)
+          canvas.addEventListener(
+            'touchstart',
+            (e) => {
+              if (game.state !== 'playing') return;
+              if (e.touches.length > 0) {
+                const t = e.touches[0];
+                const pt = screenToWorld(t.clientX, t.clientY);
+                input.touchId = t.identifier;
+                input.touchDragging = true;
+                input.pointerActive = true;
+                input.pointerX = pt.x;
+                input.pointerY = Math.max(24, pt.y - 34);
+              }
+              e.preventDefault();
+            },
+            { passive: false }
+          );
+
+          canvas.addEventListener(
+            'touchmove',
+            (e) => {
+              if (game.state !== 'playing' || !input.touchDragging) return;
+              for (let i = 0; i < e.changedTouches.length; i++) {
+                const t = e.changedTouches[i];
+                if (t.identifier === input.touchId) {
+                  const pt = screenToWorld(t.clientX, t.clientY);
+                  input.pointerX = pt.x;
+                  input.pointerY = Math.max(24, pt.y - 34);
+                  break;
+                }
+              }
+              e.preventDefault();
+            },
+            { passive: false }
+          );
+
+          canvas.addEventListener('touchend', (e) => {
+            for (let i = 0; i < e.changedTouches.length; i++) {
+              if (e.changedTouches[i].identifier === input.touchId) {
+                input.touchDragging = false;
+                input.touchId = null;
+                break;
+              }
+            }
+          });
+
+          canvas.addEventListener('touchcancel', () => {
+            input.touchDragging = false;
+            input.touchId = null;
+          });
+
+          // 키보드 조작 (방향키 / WASD / Enter·Space 시작 / P·Esc 일시정지 / M 음소거 / R 재시작)
+          window.addEventListener('keydown', (e) => {
+            const tag = document.activeElement ? document.activeElement.tagName : '';
+            const isFormInput = tag === 'SELECT' || tag === 'INPUT';
+
+            if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+              if (game.state === 'playing') e.preventDefault();
+              input.keys.add(e.code);
+              return;
+            }
+            if (['KeyW', 'KeyA', 'KeyS', 'KeyD'].includes(e.code) && !isFormInput) {
+              input.keys.add(e.code);
+              return;
+            }
+
+            if (e.repeat) return;
+
+            if (e.code === 'KeyM' && !isFormInput) {
+              sound.toggleMute();
+              updateMuteUI();
+              return;
+            }
+
+            if ((e.code === 'KeyP' || e.code === 'Escape') && (game.state === 'playing' || game.state === 'paused')) {
+              e.preventDefault();
+              togglePause();
+              return;
+            }
+
+            if (e.code === 'KeyR' && (game.state === 'paused' || game.state === 'gameover')) {
+              e.preventDefault();
+              startNewGame();
+              return;
+            }
+
+            if (game.state === 'intro' && !isFormInput) {
+              if (e.code === 'Escape') {
+                e.preventDefault();
+                skipIntroStory();
+                return;
+              }
+              if ((e.code === 'Enter' || e.code === 'Space' || e.code === 'ArrowRight') && tag !== 'BUTTON') {
+                e.preventDefault();
+                advanceIntroStory();
+                return;
+              }
+            }
+
+            if ((e.code === 'Enter' || e.code === 'Space') && game.state === 'title' && !isFormInput) {
+              // 버튼 포커스가 없는 경우 바로 시작
+              if (tag !== 'BUTTON') {
+                e.preventDefault();
+                startNewGame();
+              }
+            }
+          });
+
+          window.addEventListener('keyup', (e) => {
+            input.keys.delete(e.code);
+          });
+
+          // 생년월일 간편 검색 폼 제출
+          dom.birthForm.addEventListener('submit', (e) => {
+            e.preventDefault();
+            const m = parseInt(dom.birthMonth.value, 10);
+            const d = parseInt(dom.birthDay.value, 10);
+            const matched = getZodiacByBirthday(m, d);
+            if (!matched) {
+              dom.birthFeedback.textContent = `${m}월 ${d}일은 존재하지 않는 날짜입니다.`;
+              dom.birthFeedback.classList.add('error');
+              return;
+            }
+            dom.birthFeedback.classList.remove('error');
+            dom.birthFeedback.textContent = `${m}월 ${d}일 추천 별자리: ${matched.name} (${matched.skillName})`;
+            selectZodiac(matched.id, true);
+            sound.playSparkleChime();
+          });
+
+          // 버튼 핸들러
+          dom.btnMute.addEventListener('click', (e) => {
+            e.currentTarget.blur();
+            sound.toggleMute();
+            updateMuteUI();
+            if (!sound.muted) sound.playUiTap();
+          });
+
+          dom.btnPause.addEventListener('click', (e) => {
+            e.currentTarget.blur();
+            togglePause();
+          });
+
+          dom.btnIntroNext.addEventListener('click', advanceIntroStory);
+          dom.btnIntroSkip.addEventListener('click', skipIntroStory);
+          dom.btnReplayStory.addEventListener('click', () => openIntroStory(true));
+          dom.introStepDots.querySelectorAll('.intro-step-dot').forEach((dot) => {
+            dot.addEventListener('click', () => {
+              const step = parseInt(dot.dataset.step || '0', 10);
+              renderIntroChapter(step, true);
+            });
+          });
+
+          dom.btnStart.addEventListener('click', startNewGame);
+          dom.btnResume.addEventListener('click', togglePause);
+          dom.btnPauseRestart.addEventListener('click', startNewGame);
+          dom.btnPauseTitle.addEventListener('click', returnToTitle);
+          dom.btnRestart.addEventListener('click', startNewGame);
+          dom.btnChangeZodiac.addEventListener('click', returnToTitle);
+        }
+
+        /* -------------------------------------------------------------------
+           15. 앱 초기화 및 실행
+           ------------------------------------------------------------------- */
+        function init() {
+          buildBirthdaySelectors();
+          buildZodiacGrid();
+          updateMuteUI();
+          updateHeroPreview();
+          resizeCanvas();
+          bindEvents();
+
+          // ?autostart=1 쿼리 지원 (즉시 플레이 진입 — 기본 진입은 별자리 스토리텔링으로 시작)
+          const params = new URLSearchParams(window.location.search);
+          if (params.get('autostart') === '1') {
+            startNewGame(false);
+          } else {
+            openIntroStory(false);
+          }
+
+          lastFrameTime = performance.now();
+          requestAnimationFrame(mainLoop);
+        }
+
+        init();
+      })();
+    </script>
+  </body>
+</html>

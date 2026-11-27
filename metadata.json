@@ -1,0 +1,6 @@
+{
+  "name": "스타라이트 대시 (Starlight Dash)",
+  "description": "황도 12궁 별자리 캐릭터와 함께 별빛 조각을 모으고 별자리 각성 피버를 발동하는 한 손 캐주얼 아케이드 웹 게임",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
